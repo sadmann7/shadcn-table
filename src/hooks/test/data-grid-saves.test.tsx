@@ -1,0 +1,393 @@
+import type { ColumnDef } from "@tanstack/react-table";
+
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import * as React from "react";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type {
+  CellError,
+  DataChangeDetails,
+  DataChangeReason,
+} from "@/lib/data-grid-types";
+
+import { DataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
+import {
+  useDataGrid,
+  type UseDataGridProps,
+} from "@/registry/bases/radix/hooks/use-data-grid";
+
+interface Skater {
+  id: string;
+  name: string;
+  notes: string;
+}
+
+const skaters: Skater[] = [
+  { id: "1", name: "Tony", notes: "" },
+  { id: "2", name: "Nyjah", notes: "" },
+  { id: "3", name: "Leticia", notes: "" },
+];
+
+const clipboard = { readText: vi.fn<() => Promise<string>>() };
+
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(() => 1),
+    info: vi.fn(),
+    success: vi.fn(),
+  }),
+}));
+
+describe("saveChanges", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 800, 360),
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: clipboard,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  it("needs getRowId", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderGrid({ getRowId: undefined })).toThrow("getRowId");
+  });
+
+  it("shows an edit at once and keeps it when old data arrives", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    expect(grid.getName("1")).toBe("Rodney");
+    expect(grid.saves[0]?.details).toMatchObject({
+      reason: "edit",
+      changes: [
+        {
+          rowId: "1",
+          columnId: "name",
+          previousValue: "Tony",
+          newValue: "Rodney",
+        },
+      ],
+    });
+
+    grid.setData(skaters.map((skater) => ({ ...skater })));
+    expect(grid.getName("1")).toBe("Rodney");
+    await grid.resolve();
+    grid.setData(skaters.map((skater) => ({ ...skater })));
+    expect(grid.getName("1")).toBe("Rodney");
+
+    grid.setData([{ id: "1", name: "Rodney M.", notes: "" }]);
+    expect(grid.getName("1")).toBe("Rodney M.");
+  });
+
+  it("reports whether it is saving", async () => {
+    const grid = renderGrid();
+    expect(grid.getTable().getIsSaving()).toBe(false);
+    grid.edit("1", "Rodney");
+    expect(grid.getTable().getIsSaving()).toBe(true);
+    await grid.resolve();
+    expect(grid.getTable().getIsSaving()).toBe(false);
+  });
+
+  it("saves one row at a time and joins the edits that wait", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    grid.edit("2", "Bob");
+    grid.edit("1", "tall", "notes");
+    grid.edit("1", "Rodney M.");
+    expect(grid.saves).toHaveLength(2);
+
+    await grid.resolve();
+    expect(grid.saves).toHaveLength(2);
+    expect(grid.saves[1]?.details.changes).toEqual([
+      { rowId: "1", columnId: "notes", previousValue: "", newValue: "tall" },
+      {
+        rowId: "1",
+        columnId: "name",
+        previousValue: "Rodney",
+        newValue: "Rodney M.",
+      },
+    ]);
+  });
+
+  it("puts a refused cell back with its message and keeps the rest", async () => {
+    const grid = renderGrid();
+    act(() =>
+      grid.getTable().updateCells([
+        { rowId: "1", columnId: "name", value: "Rodney" },
+        { rowId: "2", columnId: "name", value: "Bob" },
+      ]),
+    );
+    await grid.resolve([{ rowId: "2", columnId: "name", message: "Taken" }]);
+    expect(grid.getName("1")).toBe("Rodney");
+    expect(grid.getName("2")).toBe("Nyjah");
+    expect(grid.getTable().getCellErrors()).toEqual([
+      { rowId: "2", columnId: "name", message: "Taken" },
+    ]);
+    expect(toast.error).not.toHaveBeenCalled();
+
+    act(() => void grid.getTable().undo());
+    expect(grid.saves[0]?.details).toMatchObject({
+      reason: "undo",
+      changes: [{ rowId: "1", newValue: "Tony" }],
+    });
+  });
+
+  it("puts a failed edit back, says why once, and retries it", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    grid.edit("2", "Bob");
+    await grid.reject();
+    await grid.reject();
+    expect([grid.getName("1"), grid.getName("2")]).toEqual(["Tony", "Nyjah"]);
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "Couldn't save 2 changes",
+      expect.objectContaining({ id: 1, description: "Offline" }),
+    );
+    expect(grid.getTable().getCanUndo()).toBe(false);
+
+    grid.retry();
+    expect([grid.getName("1"), grid.getName("2")]).toEqual(["Rodney", "Bob"]);
+    expect(grid.saves.map(({ details }) => details.reason)).toEqual([
+      "edit",
+      "edit",
+    ]);
+    await grid.resolve();
+    await grid.resolve();
+    expect(grid.getTable().getCanUndo()).toBe(true);
+  });
+
+  it("keeps a newer edit when an older one fails", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    grid.edit("1", "Bob");
+    await grid.reject();
+    expect(grid.getName("1")).toBe("Bob");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(grid.saves[0]?.details.changes).toMatchObject([
+      { previousValue: "Tony", newValue: "Bob" },
+    ]);
+  });
+
+  it("doesn't retry over a cell changed since", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    await grid.reject();
+    grid.setData([{ id: "1", name: "Someone", notes: "" }]);
+    grid.retry();
+    expect(grid.getName("1")).toBe("Someone");
+    expect(grid.saves).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledOnce();
+  });
+
+  it("sends a 500-cell paste with its new rows as one save", async () => {
+    let nextId = 4;
+    const onDataChange = vi.fn();
+    const grid = renderGrid({
+      enablePaste: true,
+      onDataChange,
+      createRow: () => ({ id: String(nextId++), name: "", notes: "" }),
+    });
+    act(() => grid.getTable().setFocusedCell("1", "name"));
+    clipboard.readText.mockResolvedValue(
+      Array.from({ length: 250 }, (_, index) => `n${index}\tx`).join("\n"),
+    );
+    await act(() => grid.getTable().pasteCells({ expandRows: true }));
+    expect(grid.getRowIds().length).toBe(250);
+    expect(grid.saves).toHaveLength(1);
+    const { details } = grid.saves[0] ?? {};
+    expect(details?.reason).toBe("paste");
+    expect(details?.changes).toHaveLength(6);
+    expect(details?.addedRows).toHaveLength(247);
+    expect(details?.addedRows.at(-1)).toMatchObject({ name: "n249" });
+
+    await grid.reject();
+    expect(grid.getRowIds().length).toBe(3);
+    expect(grid.getName("1")).toBe("Tony");
+    grid.retry();
+    expect(grid.saves).toHaveLength(1);
+    expect(grid.getRowIds().length).toBe(250);
+    expect(grid.getName("250")).toBe("n249");
+    await grid.resolve();
+    expect(grid.getTable().getIsSaving()).toBe(false);
+  });
+
+  it("takes a failed new row away with its edits and retries both", async () => {
+    const grid = renderGrid();
+    act(() => void grid.getTable().addRows([{ id: "4", name: "", notes: "" }]));
+    grid.edit("4", "Bob");
+    await grid.reject();
+    expect(grid.getRowIds().length).toBe(3);
+    grid.retry();
+    expect(grid.getName("4")).toBe("Bob");
+    expect(grid.saves[0]?.details.addedRows).toMatchObject([
+      { id: "4", name: "Bob" },
+    ]);
+  });
+
+  it("brings a row back when deleting it fails", async () => {
+    const grid = renderGrid();
+    act(() => grid.getTable().deleteRows(["2"]));
+    grid.setData([...skaters]);
+    expect(grid.getRowIds().length).toBe(2);
+    await grid.reject();
+    expect(grid.getRowIds()).toEqual(["1", "2", "3"]);
+  });
+
+  it("waits to save an undo until the edit it undoes is saved", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    act(() => void grid.getTable().undo());
+    expect(grid.getName("1")).toBe("Tony");
+    expect(grid.saves).toHaveLength(1);
+    await grid.resolve();
+    expect(grid.saves[0]?.details).toMatchObject({
+      reason: "undo",
+      changes: [{ previousValue: "Rodney", newValue: "Tony" }],
+    });
+  });
+
+  it("drops an undo when the edit it undoes fails", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    act(() => void grid.getTable().undo());
+    await grid.reject();
+    expect(grid.getName("1")).toBe("Tony");
+    expect(grid.saves).toHaveLength(0);
+    expect(grid.getTable().getCanUndo()).toBe(false);
+    expect(grid.getTable().getCanRedo()).toBe(false);
+  });
+
+  it("puts back a failed undo so it can be undone again", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    await grid.resolve();
+    act(() => void grid.getTable().undo());
+    await grid.reject();
+    expect(grid.getName("1")).toBe("Rodney");
+    expect(grid.getTable().getCanUndo()).toBe(true);
+    expect(grid.getTable().getCanRedo()).toBe(false);
+  });
+
+  it("doesn't save changes that undo doesn't record", () => {
+    const grid = renderGrid();
+    act(() =>
+      grid
+        .getTable()
+        .updateCells([{ rowId: "1", columnId: "name", value: "Live" }], {
+          history: false,
+        }),
+    );
+    expect(grid.getName("1")).toBe("Live");
+    expect(grid.saves).toHaveLength(0);
+  });
+
+  it("tells an app with its own state about a failed save", async () => {
+    const reasons: DataChangeReason[] = [];
+    const onDataChange = vi.fn((_data, { reason }) => reasons.push(reason));
+    const grid = renderGrid({ onDataChange });
+    grid.edit("1", "Rodney");
+    await grid.reject();
+    expect(reasons).toEqual(["edit", "save-failed"]);
+    expect(onDataChange.mock.lastCall?.[0]).toEqual(skaters);
+  });
+
+  it("keeps typed text when a save for the same cell settles", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "tall", "notes");
+    act(() => grid.getCell("1", "notes")?.startEditing());
+    const input = await screen.findByRole("textbox");
+    fireEvent.change(input, { target: { value: "taller" } });
+    await grid.reject();
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "taller");
+  });
+});
+
+type Options = Partial<UseDataGridProps<Skater>>;
+
+const columns: ColumnDef<DataGridFeatures, Skater>[] = [
+  { id: "name", accessorKey: "name", meta: { variant: "text" } },
+  { id: "notes", accessorKey: "notes", meta: { variant: "long-text" } },
+];
+
+function renderGrid(options: Options = {}) {
+  const saves: {
+    details: DataChangeDetails<Skater>;
+    resolve: (errors?: CellError[]) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const current: {
+    grid?: ReturnType<typeof useDataGrid<Skater>>;
+    setData?: (data: Skater[]) => void;
+  } = {};
+
+  function Grid() {
+    const [data, setData] = React.useState(skaters);
+    const { onDataChange } = options;
+    const grid = useDataGrid({
+      data,
+      columns,
+      getRowId: (row) => row.id,
+      saveChanges: (details) =>
+        new Promise<CellError[] | void>((resolve, reject) => {
+          saves.push({ details, resolve, reject });
+        }),
+      ...options,
+      ...(onDataChange && {
+        onDataChange: (nextData, details) => {
+          setData(nextData);
+          onDataChange(nextData, details);
+        },
+      }),
+    });
+    React.useLayoutEffect(() => {
+      Object.assign(current, { grid, setData });
+    }, [grid]);
+    const { table, ...props } = grid;
+    return <DataGrid {...props} table={table} />;
+  }
+  render(<Grid />);
+  const getTable = () => {
+    if (!current.grid) throw new Error("The grid didn't render.");
+    return current.grid.table;
+  };
+
+  const getCell = (rowId: string, columnId: string) =>
+    getTable()
+      .getRow(rowId)
+      .getAllCells()
+      .find((cell) => cell.column.id === columnId);
+
+  return {
+    saves,
+    getTable,
+    getCell,
+    setData: (data: Skater[]) => act(() => current.setData?.(data)),
+    getRowIds: () =>
+      getTable()
+        .getCoreRowModel()
+        .rows.map(({ id }) => id),
+    getName: (rowId: string) => getTable().getRow(rowId).original.name,
+    edit: (rowId: string, value: string, columnId = "name") =>
+      act(() => getCell(rowId, columnId)?.setValue(value)),
+    resolve: (errors?: CellError[]) =>
+      act(async () => saves.shift()?.resolve(errors)),
+    reject: () => act(async () => saves.shift()?.reject(new Error("Offline"))),
+    retry: () =>
+      act(() => {
+        const action = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
+        if (action && typeof action === "object" && "onClick" in action) {
+          action.onClick({} as React.MouseEvent<HTMLButtonElement>);
+        }
+      }),
+  };
+}
