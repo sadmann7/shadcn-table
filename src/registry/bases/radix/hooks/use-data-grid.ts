@@ -914,7 +914,7 @@ function useDataGrid<TData extends RowData>({
     const getIsShown = ({ id }: { id: string }) => rowsById[id] !== undefined;
     const nextRow =
       previousRows.slice(index + 1).find(getIsShown) ??
-      previousRows.slice(0, index + 1).findLast(getIsShown) ??
+      previousRows.slice(0, index).filter(getIsShown).at(-1) ??
       rows[0];
     table.discardEditingDraft();
     if (nextRow) focusCell(nextRow.id, editingCell.columnId, false);
