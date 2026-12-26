@@ -76,7 +76,7 @@ export function DataGridCell<TData extends RowData>({
     const active = activeElement(doc);
     if (!element || !grid || contains(element, active)) return;
     const isPageFocused = !active || active === doc.body;
-    if (isPageFocused && grid.hasAttribute("data-focus-elsewhere")) return;
+    if (isPageFocused && grid.hasAttribute("data-prevent-autofocus")) return;
     const activeGrid = active
       ?.closest('[data-slot="data-grid-cell"]')
       ?.closest('[role="grid"]');
