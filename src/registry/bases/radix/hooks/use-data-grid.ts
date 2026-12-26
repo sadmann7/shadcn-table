@@ -870,7 +870,7 @@ function useDataGrid<TData extends RowData>({
       const container = dataGridRef.current;
       if (previousRows.length > 0) {
         container?.toggleAttribute(
-          "data-focus-elsewhere",
+          "data-prevent-autofocus",
           !hasFocusRef.current,
         );
       }
@@ -1859,7 +1859,7 @@ function useDataGrid<TData extends RowData>({
       if (isFocusChanged) onFocusedCellChangeRef.current?.(focusedCell);
 
       if (ranges === resetRangesRef.current) return;
-      dataGridRef.current?.removeAttribute("data-focus-elsewhere");
+      dataGridRef.current?.removeAttribute("data-prevent-autofocus");
 
       if (isFocusChanged && focusedCell) {
         const shouldScroll = !table.atoms.cellDragAnchor.get();
