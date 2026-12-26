@@ -164,6 +164,8 @@ function useDataGrid<TData extends RowData>({
   } | null>(null);
   const derivedRangesRef = React.useRef<CellSelectionState | null>(null);
   const resetRangesRef = React.useRef<CellSelectionState | null>(null);
+  const shownRowsRef = React.useRef<{ id: string }[]>([]);
+  const hasFocusRef = React.useRef(false);
   const isUndoRedoSkipShownRef = React.useRef(false);
   const editSessionRef = React.useRef<EditSession | null>(null);
   const propsRef = useValueAsRef(props);
@@ -316,6 +318,7 @@ function useDataGrid<TData extends RowData>({
     (cell: CellPosition, shouldScroll = true) => {
       if (tableRef.current?.getSearchOpen()) return;
 
+      hasFocusRef.current = true;
       if (revealCell(cell, { shouldFocus: true, shouldScroll })) {
         pendingFocusRef.current = null;
         return;
@@ -383,6 +386,7 @@ function useDataGrid<TData extends RowData>({
   }, []);
 
   const blurCell = React.useCallback(() => {
+    hasFocusRef.current = false;
     mouseDownCellRef.current = null;
     const element = activeElement(ownerDocument(dataGridRef.current));
     if (tableRef.current?.getEditingCell() && element instanceof HTMLElement) {
@@ -843,6 +847,8 @@ function useDataGrid<TData extends RowData>({
     const columnIds = getNavigableColumnIds();
     const firstColumnId = columnIds[0];
     const lastColumnId = columnIds.at(-1);
+    const previousRows = shownRowsRef.current;
+    if (rows.length > 0) shownRowsRef.current = rows;
     const previousView = gridViewRef.current;
     gridViewRef.current = { rows, viewKey, firstColumnId, lastColumnId };
     if (!previousView) return;
@@ -860,37 +866,91 @@ function useDataGrid<TData extends RowData>({
       : previousView.viewKey !== viewKey &&
         currentTable.getHasCellRangeSelection();
 
-    if (!isStretched) {
-      const previousRanges = cellSelection;
-      const remainingRanges =
-        previousView.rows === rows
-          ? previousRanges
-          : previousRanges.map((range) =>
-              getRemainingRange(range, previousView.rows, rowsById),
-            );
+    if (previousRows !== rows) {
+      const container = dataGridRef.current;
+      if (previousRows.length > 0) {
+        container?.toggleAttribute(
+          "data-focus-elsewhere",
+          !hasFocusRef.current,
+        );
+      }
+
+      const remainingRanges = new Map(
+        cellSelection.map((range) => [
+          range,
+          getRemainingRange(range, previousRows, rowsById),
+        ]),
+      );
       if (
-        remainingRanges.some((range, index) => range !== previousRanges[index])
+        rows.length > 0 &&
+        cellSelection.some((range) => remainingRanges.get(range) !== range)
       ) {
-        derivedRanges =
-          derivedRanges?.map(
-            (range) => remainingRanges[previousRanges.indexOf(range)] ?? range,
-          ) ?? null;
-        derivedRangesRef.current = derivedRanges;
-        cellSelection = remainingRanges;
-        resetRangesRef.current = remainingRanges;
-        currentTable.setCellSelection(remainingRanges);
-        const focusedCell = getFocusedCellPosition(remainingRanges);
-        if (focusedCell && currentTable.getCellDragAnchor()) {
-          currentTable.startCellDrag(focusedCell);
+        const activeRange = cellSelection.at(-1);
+        let ranges = cellSelection.map(
+          (range) => remainingRanges.get(range) ?? range,
+        );
+        resetRangesRef.current = ranges;
+        currentTable.setCellSelection(ranges);
+
+        if (activeRange && !remainingRanges.get(activeRange)) {
+          const { anchorRowId, anchorColumnId } = activeRange;
+          const index = previousRows.findIndex(({ id }) => id === anchorRowId);
+          const selectedCell = isFromCheckedRows
+            ? undefined
+            : currentTable.getSelectedCells()[0];
+          const nextRow =
+            previousRows.slice(index).find(({ id }) => rowsById[id]) ??
+            previousRows
+              .slice(0, index)
+              .filter(({ id }) => rowsById[id])
+              .at(-1) ??
+            rows[0];
+          const rowId = selectedCell?.rowId ?? nextRow?.id ?? anchorRowId;
+          const columnId = selectedCell?.columnId ?? anchorColumnId;
+          ranges = [
+            ...(selectedCell ? ranges : []),
+            {
+              anchorRowId: rowId,
+              anchorColumnId: columnId,
+              focusRowId: rowId,
+              focusColumnId: columnId,
+            },
+          ];
+          resetRangesRef.current = ranges;
+          currentTable.setCellSelection(ranges);
         }
-        // Firefox fires no `focusout` when the focused cell is removed.
-        const doc = ownerDocument(dataGridRef.current);
-        const element = activeElement(doc);
-        if (focusedCell && (!element || element === doc.body)) {
-          focusCellElement(focusedCell, false);
+        derivedRanges =
+          derivedRanges?.map((range) => remainingRanges.get(range) ?? range) ??
+          null;
+        derivedRangesRef.current = derivedRanges;
+        cellSelection = ranges;
+        const dragCell = getFocusedCellPosition(ranges);
+        if (dragCell && currentTable.getCellDragAnchor()) {
+          currentTable.startCellDrag(dragCell);
         }
       }
 
+      const editingCell = currentTable.getEditingCell();
+      if (editingCell && !rowsById[editingCell.rowId]) {
+        currentTable.discardEditingDraft();
+        currentTable.setEditingCell(null);
+      }
+
+      // Firefox fires no `focusout` when the focused cell is removed.
+      const doc = ownerDocument(container);
+      const element = activeElement(doc);
+      if (
+        hasFocusRef.current &&
+        !currentTable.getEditingCell() &&
+        (!element || element === doc.body || element === container)
+      ) {
+        const focusedCell = getFocusedCellPosition(cellSelection);
+        if (focusedCell) focusCellElement(focusedCell, false);
+        else container?.focus({ preventScroll: true });
+      }
+    }
+
+    if (!isStretched) {
       if (
         !isEdgeColumnChanged ||
         !firstColumnId ||
@@ -928,27 +988,6 @@ function useDataGrid<TData extends RowData>({
     derivedRangesRef.current = isFromCheckedRows ? ranges : null;
     resetRangesRef.current = ranges;
     currentTable.setCellSelection(ranges);
-  });
-
-  const shownRowsRef = React.useRef<{ id: string }[]>([]);
-
-  useIsoLayoutEffect(() => {
-    const { rows, rowsById } = table.getRowModel();
-    const previousRows = shownRowsRef.current;
-    shownRowsRef.current = rows;
-
-    const editingCell = table.getEditingCell();
-    if (!editingCell || rowsById[editingCell.rowId]) return;
-
-    const index = previousRows.findIndex(({ id }) => id === editingCell.rowId);
-    const getIsShown = ({ id }: { id: string }) => rowsById[id] !== undefined;
-    const nextRow =
-      previousRows.slice(index + 1).find(getIsShown) ??
-      previousRows.slice(0, index).filter(getIsShown).at(-1) ??
-      rows[0];
-    table.discardEditingDraft();
-    if (nextRow) focusCell(nextRow.id, editingCell.columnId, false);
-    else table.setEditingCell(null);
   });
 
   React.useEffect(
@@ -1742,8 +1781,9 @@ function useDataGrid<TData extends RowData>({
     function onFocusIn(event: FocusEvent) {
       const target = getTarget(event);
       if (!(target instanceof Element)) return;
-      if (!contains(dataGridRef.current, target)) return;
       if (getIsInPopover(target, dataGridRef.current)) return;
+      hasFocusRef.current = contains(dataGridRef.current, target);
+      if (!hasFocusRef.current) return;
 
       const columnId =
         target.closest<HTMLElement>('[data-slot="data-grid-header-cell"]')
@@ -1753,6 +1793,7 @@ function useDataGrid<TData extends RowData>({
     }
 
     const doc = ownerDocument(dataGridRef.current);
+    hasFocusRef.current = contains(dataGridRef.current, activeElement(doc));
     doc.addEventListener("focusin", onFocusIn);
     return () => doc.removeEventListener("focusin", onFocusIn);
   }, []);
@@ -1818,6 +1859,7 @@ function useDataGrid<TData extends RowData>({
       if (isFocusChanged) onFocusedCellChangeRef.current?.(focusedCell);
 
       if (ranges === resetRangesRef.current) return;
+      dataGridRef.current?.removeAttribute("data-focus-elsewhere");
 
       if (isFocusChanged && focusedCell) {
         const shouldScroll = !table.atoms.cellDragAnchor.get();
@@ -2525,7 +2567,7 @@ function getRemainingRange(
   if (anchorIndex > focusIndex) remainingRows.reverse();
   const anchorRow = remainingRows[0];
   const focusRow = remainingRows.at(-1);
-  if (!anchorRow || !focusRow) return range;
+  if (!anchorRow || !focusRow) return null;
   return { ...range, anchorRowId: anchorRow.id, focusRowId: focusRow.id };
 }
 
