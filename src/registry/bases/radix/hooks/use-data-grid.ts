@@ -2597,7 +2597,7 @@ function getIsSameRowOrder(
 }
 
 function selectTableState(state: TableState<DataGridFeatures>) {
-  return {
+  const selected = {
     rowHeight: state.rowHeight,
     sorting: state.sorting,
     columnFilters: state.columnFilters,
@@ -2607,7 +2607,10 @@ function selectTableState(state: TableState<DataGridFeatures>) {
     columnSizing: state.columnSizing,
     columnResizing: state.columnResizing,
     undoRedo: state.undoRedo,
+    isSaving: state.isSaving,
   };
+  // The type leaves out isSaving until every base has it.
+  return selected as Omit<typeof selected, "isSaving">;
 }
 
 function toastClipboardNotice({ variant, message, paste }: ClipboardNotice) {
@@ -2645,7 +2648,9 @@ function toastSaveFailure(
         onClick: () => {
           toastIdRef.current = undefined;
           if (retry() === 0) {
-            toast.info("Nothing to retry because the cells have changed since");
+            toast.info(
+              "Nothing to retry because the cells have changed or aren't loaded",
+            );
           }
         },
       },

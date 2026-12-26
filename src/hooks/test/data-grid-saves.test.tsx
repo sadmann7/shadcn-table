@@ -58,6 +58,36 @@ describe("saveChanges", () => {
     vi.clearAllMocks();
   });
 
+  it("treats a result that isn't a list of errors as saved", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    await grid.resolve({ ok: true } as unknown as CellError[]);
+    expect(grid.getTable().getIsSaving()).toBe(false);
+    expect(grid.getName("1")).toBe("Rodney");
+  });
+
+  it("doesn't carry a saved new row over to another page", async () => {
+    const grid = renderGrid();
+    act(
+      () => void grid.getTable().addRows([{ id: "4", name: "Bob", notes: "" }]),
+    );
+    await grid.resolve();
+    grid.setData([...skaters]);
+    expect(grid.getRowIds()).toEqual(["1", "2", "3", "4"]);
+    grid.setData([{ id: "9", name: "Page 2", notes: "" }]);
+    expect(grid.getRowIds()).toEqual(["9"]);
+  });
+
+  it("doesn't mark a cell fixed before its refusal arrived", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodny");
+    grid.edit("1", "Rodney");
+    await grid.resolve([{ rowId: "1", columnId: "name", message: "Typo" }]);
+    expect(grid.getName("1")).toBe("Rodney");
+    expect(grid.getTable().getCellErrors()).toEqual([]);
+    expect(grid.saves).toHaveLength(1);
+  });
+
   it("needs getRowId", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => renderGrid({ getRowId: undefined })).toThrow("getRowId");
@@ -94,7 +124,14 @@ describe("saveChanges", () => {
     expect(grid.getTable().getIsSaving()).toBe(false);
     grid.edit("1", "Rodney");
     expect(grid.getTable().getIsSaving()).toBe(true);
+    expect(screen.getByRole("status", { name: "Save" }).textContent).toBe(
+      "Saving",
+    );
+    grid.setData([{ id: "1", name: "Rodney", notes: "" }]);
     await grid.resolve();
+    expect(screen.getByRole("status", { name: "Save" }).textContent).toBe(
+      "Saved",
+    );
     expect(grid.getTable().getIsSaving()).toBe(false);
   });
 
@@ -234,6 +271,19 @@ describe("saveChanges", () => {
     ]);
   });
 
+  it("drops unsaved text with a new row that fails to save", async () => {
+    const grid = renderGrid();
+    act(() => void grid.getTable().addRows([{ id: "4", name: "", notes: "" }]));
+    act(() => grid.getCell("4", "notes")?.startEditing());
+    const input = await screen.findByRole("textbox");
+    fireEvent.change(input, { target: { value: "half" } });
+    await grid.reject();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(grid.getTable().getEditingCell()).toBeNull();
+    grid.retry();
+    expect(grid.getTable().getRow("4").original.notes).toBe("");
+  });
+
   it("brings a row back when deleting it fails", async () => {
     const grid = renderGrid();
     act(() => grid.getTable().deleteRows(["2"]));
@@ -353,7 +403,14 @@ function renderGrid(options: Options = {}) {
       Object.assign(current, { grid, setData });
     }, [grid]);
     const { table, ...props } = grid;
-    return <DataGrid {...props} table={table} />;
+    return (
+      <>
+        <output aria-label="Save">
+          {table.getIsSaving() ? "Saving" : "Saved"}
+        </output>
+        <DataGrid {...props} table={table} />
+      </>
+    );
   }
   render(<Grid />);
   const getTable = () => {

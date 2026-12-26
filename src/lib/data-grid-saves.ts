@@ -42,6 +42,7 @@ interface SavedRow {
   added: AddedRow | null;
   isRemoved: boolean;
   wasInData: boolean;
+  dataWhenSent: readonly RowData[];
 }
 
 export interface UnsavedChanges<TEntry> {
@@ -117,6 +118,12 @@ export function createSaveQueue<TEntry>({
     }
   }
 
+  // With no row in common, `data` shows another page or project.
+  function getIsOtherView(from: readonly RowData[], to: readonly RowData[]) {
+    if (from.length === 0 || to.length === 0) return false;
+    return !to.some((row, index) => getRow(from, getRowId(row, index)));
+  }
+
   function getData(base: readonly RowData[]) {
     if (saves.length === 0 && savedRows.size === 0) return base;
 
@@ -127,7 +134,11 @@ export function createSaveQueue<TEntry>({
     const getShown = (rowId: string) => {
       let shown = shownRows.get(rowId);
       if (!shown) {
-        const added = savedRows.get(rowId)?.added ?? undefined;
+        const saved = savedRows.get(rowId);
+        const added =
+          saved?.added && !getIsOtherView(saved.dataWhenSent, base)
+            ? saved.added
+            : undefined;
         shown = { added, values: {}, isRemoved: false };
         shownRows.set(rowId, shown);
       }
@@ -137,10 +148,11 @@ export function createSaveQueue<TEntry>({
     for (const [rowId, { isRemoved }] of savedRows) {
       getShown(rowId).isRemoved = isRemoved;
     }
-    for (const { added, changes, removed } of saves) {
+    for (const { added, changes, removed, dataWhenSent } of saves) {
+      const isOtherView = added.size > 0 && getIsOtherView(dataWhenSent, base);
       for (const [rowId, addedRow] of added) {
         shownRows.set(rowId, {
-          added: addedRow,
+          added: isOtherView ? undefined : addedRow,
           values: { ...addedRow.row },
           isRemoved: false,
         });
@@ -252,13 +264,13 @@ export function createSaveQueue<TEntry>({
   async function send(save: QueuedSave<TEntry>) {
     let cellErrors: CellError[];
     try {
-      cellErrors =
-        (await saveChanges({
-          reason: save.reason,
-          changes: [...save.changes.values()],
-          addedRows: [...save.added.values()].map(({ row }) => row),
-          removedRows: [...save.removed.values()].map(({ row }) => row),
-        })) ?? [];
+      const result = await saveChanges({
+        reason: save.reason,
+        changes: [...save.changes.values()],
+        addedRows: [...save.added.values()].map(({ row }) => row),
+        removedRows: [...save.removed.values()].map(({ row }) => row),
+      });
+      cellErrors = Array.isArray(result) ? result : [];
     } catch (error) {
       onSettle(save, { isRejected: true, error, cellErrors: [] });
       return;
@@ -301,6 +313,14 @@ export function createSaveQueue<TEntry>({
     const currentChanges = failedChanges.filter(
       (change) => !lastValues.has(change),
     );
+    const changedKeys = new Set(
+      [...lastValues.keys()].map((change) =>
+        getCellKey(change.rowId, change.columnId),
+      ),
+    );
+    const cellErrors = result.cellErrors.filter(
+      ({ rowId, columnId }) => !changedKeys.has(getCellKey(rowId, columnId)),
+    );
 
     const failedSave = { ...save, added: new Map(save.added) };
     if (result.isRejected) foldLaterSaves(failedSave, laterSaves);
@@ -332,6 +352,7 @@ export function createSaveQueue<TEntry>({
     if (failedChanges.length > 0 || result.isRejected) {
       onUnsaved({
         ...result,
+        cellErrors,
         save: {
           ...failedSave,
           changes: new Map(
@@ -357,6 +378,7 @@ export function createSaveQueue<TEntry>({
     } else if (result.cellErrors.length > 0) {
       onUnsaved({
         ...result,
+        cellErrors,
         save,
         failedChanges,
         restoredCells: [],
@@ -414,7 +436,7 @@ export function createSaveQueue<TEntry>({
         if (change.rowId === rowId) row[change.columnId] = change.previousValue;
       }
       const dataRow = getRow(data, rowId);
-      const saved = createSavedRow(!!dataRow);
+      const saved = createSavedRow(!!dataRow, save.dataWhenSent);
       if (dataRow) {
         for (const columnId in row) {
           if (getIsSameCellValue(dataRow[columnId], row[columnId])) continue;
@@ -435,7 +457,8 @@ export function createSaveQueue<TEntry>({
       const { rowId, columnId, previousValue, newValue } = change;
       const row = getRow(data, rowId);
       const rowWhenSent = getRow(save.dataWhenSent, rowId);
-      const saved = savedRows.get(rowId) ?? createSavedRow(!!row);
+      const saved =
+        savedRows.get(rowId) ?? createSavedRow(!!row, save.dataWhenSent);
       const replaced = [
         ...(saved.values.get(columnId)?.replaced ?? []),
         previousValue,
@@ -454,7 +477,7 @@ export function createSaveQueue<TEntry>({
       const wasInData = isInData || !!getRow(save.dataWhenSent, rowId);
       if (isInData || !wasInData) {
         savedRows.set(rowId, {
-          ...createSavedRow(wasInData),
+          ...createSavedRow(wasInData, save.dataWhenSent),
           isRemoved: true,
         });
       } else {
@@ -513,8 +536,17 @@ function getRowWithValues(row: RowValues, values: RowValues) {
   return isChanged ? { ...row, ...values } : row;
 }
 
-function createSavedRow(wasInData: boolean): SavedRow {
-  return { values: new Map(), added: null, isRemoved: false, wasInData };
+function createSavedRow(
+  wasInData: boolean,
+  dataWhenSent: readonly RowData[],
+): SavedRow {
+  return {
+    values: new Map(),
+    added: null,
+    isRemoved: false,
+    wasInData,
+    dataWhenSent,
+  };
 }
 
 function getIncludes(values: unknown[], value: unknown) {
