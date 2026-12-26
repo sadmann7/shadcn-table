@@ -370,6 +370,10 @@ describe.each([
     expect(document.activeElement).toBe(document.body);
     expect(grid.table.getFocusedCell()?.row.id).toBe("5");
 
+    grid.setData(() => []);
+    grid.setData(() => skaters);
+    expect(document.activeElement).toBe(document.body);
+
     act(() => screen.getByRole("grid").focus());
     act(() => grid.table.setFocusedCell("7", "name"));
     expect(grid.getFocusedRowId()).toBe("7");
@@ -389,4 +393,48 @@ describe.each([
     expect(grid.getFocusedRowId()).toBe("5");
     expect(grid.table.getSelectedCells()).toHaveLength(1);
   });
+
+  it("doesn't take focus after a dialog outside the grid closes", () => {
+    const grid = renderGrid();
+    const dialog = document.createElement("div");
+    dialog.role = "dialog";
+    dialog.tabIndex = -1;
+    document.body.append(dialog);
+    act(() => dialog.focus());
+    dialog.remove();
+
+    grid.setData((data) => data.slice(1));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each([
+    ["another selection", undefined, ["2", "3", "4"], "7"],
+    ["a deselected cell", "exclude" as const, ["2", "3"], "4"],
+  ])(
+    "selects no new cell when the row of %s is removed",
+    (_range, operation, remainingIds, removedId) => {
+      const grid = renderGrid();
+      grid.focus("2");
+      const column = { anchorColumnId: "name", focusColumnId: "name" };
+      act(() =>
+        grid.table.setCellSelection([
+          { ...column, anchorRowId: "2", focusRowId: "4" },
+          {
+            ...column,
+            anchorRowId: removedId,
+            focusRowId: removedId,
+            operation,
+          },
+        ]),
+      );
+
+      grid.setData((data) => data.filter(({ id }) => id !== removedId));
+
+      expect(grid.table.getSelectedCells().map(({ rowId }) => rowId)).toEqual(
+        remainingIds,
+      );
+      expect(grid.getFocusedRowId()).toBe("2");
+    },
+  );
 });
