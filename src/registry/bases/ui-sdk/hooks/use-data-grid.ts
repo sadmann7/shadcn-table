@@ -838,7 +838,7 @@ function useDataGrid<TData extends RowData>({
     const currentTable = tableRef.current;
     if (!currentTable) return;
 
-    const { rows } = currentTable.getRowModel();
+    const { rows, rowsById } = currentTable.getRowModel();
     const viewKey = `${getSortingKey(currentTable.atoms.sorting.get())}|${stringifyUnknown(currentTable.atoms.columnFilters.get())}`;
     const columnIds = getNavigableColumnIds();
     const firstColumnId = columnIds[0];
@@ -847,8 +847,8 @@ function useDataGrid<TData extends RowData>({
     gridViewRef.current = { rows, viewKey, firstColumnId, lastColumnId };
     if (!previousView) return;
 
-    const cellSelection = currentTable.atoms.cellSelection.get();
-    const derivedRanges = derivedRangesRef.current;
+    let cellSelection = currentTable.atoms.cellSelection.get();
+    let derivedRanges = derivedRangesRef.current;
     const isEdgeColumnChanged =
       previousView.firstColumnId !== firstColumnId ||
       previousView.lastColumnId !== lastColumnId;
@@ -861,6 +861,36 @@ function useDataGrid<TData extends RowData>({
         currentTable.getHasCellRangeSelection();
 
     if (!isStretched) {
+      const previousRanges = cellSelection;
+      const remainingRanges =
+        previousView.rows === rows
+          ? previousRanges
+          : previousRanges.map((range) =>
+              getRemainingRange(range, previousView.rows, rowsById),
+            );
+      if (
+        remainingRanges.some((range, index) => range !== previousRanges[index])
+      ) {
+        derivedRanges =
+          derivedRanges?.map(
+            (range) => remainingRanges[previousRanges.indexOf(range)] ?? range,
+          ) ?? null;
+        derivedRangesRef.current = derivedRanges;
+        cellSelection = remainingRanges;
+        resetRangesRef.current = remainingRanges;
+        currentTable.setCellSelection(remainingRanges);
+        const focusedCell = getFocusedCellPosition(remainingRanges);
+        if (focusedCell && currentTable.getCellDragAnchor()) {
+          currentTable.startCellDrag(focusedCell);
+        }
+        // Firefox fires no `focusout` when the focused cell is removed.
+        const doc = ownerDocument(dataGridRef.current);
+        const element = activeElement(doc);
+        if (focusedCell && (!element || element === doc.body)) {
+          focusCellElement(focusedCell, false);
+        }
+      }
+
       if (
         !isEdgeColumnChanged ||
         !firstColumnId ||
@@ -2469,6 +2499,34 @@ function getIsBuiltFromCheckedRows(
     ranges.length === derivedRanges?.length &&
     ranges.slice(0, -1).every((range, index) => range === derivedRanges[index])
   );
+}
+
+function getRemainingRange(
+  range: CellSelectionState[number],
+  previousRows: { id: string }[],
+  rowsById: Record<string, unknown>,
+) {
+  if (rowsById[range.anchorRowId] && rowsById[range.focusRowId]) return range;
+
+  const anchorIndex = previousRows.findIndex(
+    ({ id }) => id === range.anchorRowId,
+  );
+  const focusIndex = previousRows.findIndex(
+    ({ id }) => id === range.focusRowId,
+  );
+  if (anchorIndex === -1 || focusIndex === -1) return range;
+
+  const remainingRows = previousRows
+    .slice(
+      Math.min(anchorIndex, focusIndex),
+      Math.max(anchorIndex, focusIndex) + 1,
+    )
+    .filter(({ id }) => rowsById[id]);
+  if (anchorIndex > focusIndex) remainingRows.reverse();
+  const anchorRow = remainingRows[0];
+  const focusRow = remainingRows.at(-1);
+  if (!anchorRow || !focusRow) return range;
+  return { ...range, anchorRowId: anchorRow.id, focusRowId: focusRow.id };
 }
 
 function getIsSameRowOrder(
