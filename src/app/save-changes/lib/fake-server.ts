@@ -65,10 +65,10 @@ export function getProductsAsText(count: number) {
   return Array.from({ length: count }, (_, index) =>
     [
       `Pasted ${index + 1}`,
-      categories[index % categories.length],
-      20 + (index % 80),
-      index,
-      suppliers[index % suppliers.length],
+      200 + index,
+      1000 + index,
+      `Supplier ${index + 1}`,
+      `Note ${index + 1}`,
     ].join("\t"),
   ).join("\n");
 }

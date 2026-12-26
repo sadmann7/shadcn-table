@@ -19,12 +19,7 @@ import {
 } from "../lib/fake-server";
 import { ServerPanel } from "./server-panel";
 
-interface ProductsGridProps extends Omit<
-  React.ComponentProps<typeof DataGrid<Product>>,
-  "table"
-> {
-  table: Table<DataGridFeatures, Product>;
-}
+type ProductsGridProps = React.ComponentProps<typeof DataGrid<Product>>;
 
 export function ProductsGrid({ table, ...props }: ProductsGridProps) {
   const windowSize = useWindowSize({ defaultHeight: 760 });
@@ -33,7 +28,7 @@ export function ProductsGrid({ table, ...props }: ProductsGridProps) {
   return (
     <div className="container grid gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-grid-popover="" className="flex flex-wrap items-center gap-2">
           <Subscribe source={table.store}>
             {() => (
               <>

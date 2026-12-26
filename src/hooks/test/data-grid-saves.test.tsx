@@ -333,7 +333,7 @@ function renderGrid(options: Options = {}) {
   function Grid() {
     const [data, setData] = React.useState(skaters);
     const { onDataChange } = options;
-    const grid = useDataGrid({
+    const grid = useDataGrid<Skater>({
       data,
       columns,
       getRowId: (row) => row.id,

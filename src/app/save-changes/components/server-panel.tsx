@@ -42,6 +42,7 @@ export function ServerPanel({ height }: ServerPanelProps) {
 
   return (
     <aside
+      data-grid-popover=""
       aria-label="Fake server"
       style={{ height }}
       className="flex flex-col gap-4 rounded-md border p-4 text-sm"

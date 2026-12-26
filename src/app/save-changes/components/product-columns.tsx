@@ -16,16 +16,6 @@ export const productColumns = columnHelper.columns([
     minSize: 200,
     meta: { label: "Name", variant: "text" },
   }),
-  columnHelper.accessor("category", {
-    id: "category",
-    header: "Category",
-    minSize: 140,
-    meta: {
-      label: "Category",
-      variant: "select",
-      options: categories.map((value) => ({ label: value, value })),
-    },
-  }),
   columnHelper.accessor("price", {
     id: "price",
     header: "Price",
@@ -58,5 +48,15 @@ export const productColumns = columnHelper.columns([
     header: "Notes",
     minSize: 200,
     meta: { label: "Notes", variant: "long-text" },
+  }),
+  columnHelper.accessor("category", {
+    id: "category",
+    header: "Category",
+    minSize: 140,
+    meta: {
+      label: "Category",
+      variant: "select",
+      options: categories.map((value) => ({ label: value, value })),
+    },
   }),
 ]);
