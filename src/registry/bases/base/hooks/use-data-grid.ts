@@ -885,14 +885,18 @@ function useDataGrid<TData extends RowData>({
         cellSelection.some((range) => remainingRanges.get(range) !== range)
       ) {
         const activeRange = cellSelection.at(-1);
-        const ranges = cellSelection.flatMap(
-          (range) => remainingRanges.get(range) ?? [],
+        let ranges = cellSelection.map(
+          (range) => remainingRanges.get(range) ?? range,
         );
-        if (
-          activeRange &&
-          !remainingRanges.get(activeRange) &&
-          (isFromCheckedRows || ranges.length === 0)
-        ) {
+        const isActiveRangeGone =
+          !!activeRange && !remainingRanges.get(activeRange);
+        if (isActiveRangeGone) {
+          ranges = ranges.filter(
+            (range) =>
+              rowsById[range.anchorRowId] && rowsById[range.focusRowId],
+          );
+        }
+        if (isActiveRangeGone && (isFromCheckedRows || ranges.length === 0)) {
           const { anchorRowId, anchorColumnId } = activeRange;
           const index = previousRows.findIndex(({ id }) => id === anchorRowId);
           const nextRow =
@@ -912,11 +916,8 @@ function useDataGrid<TData extends RowData>({
           }
         }
         derivedRanges =
-          derivedRanges?.flatMap((range) =>
-            remainingRanges.has(range)
-              ? (remainingRanges.get(range) ?? [])
-              : range,
-          ) ?? null;
+          derivedRanges?.map((range) => remainingRanges.get(range) ?? range) ??
+          null;
         derivedRangesRef.current = derivedRanges;
         cellSelection = ranges;
         resetRangesRef.current = ranges;

@@ -437,4 +437,21 @@ describe.each([
       expect(grid.getFocusedRowId()).toBe("2");
     },
   );
+
+  it("moves on when the only selection left is removed", () => {
+    const grid = renderGrid();
+    grid.focus("2");
+    const column = { anchorColumnId: "name", focusColumnId: "name" };
+    act(() =>
+      grid.table.setCellSelection([
+        { ...column, anchorRowId: "6", focusRowId: "6" },
+        { ...column, anchorRowId: "2", focusRowId: "2" },
+      ]),
+    );
+
+    grid.setData((data) => data.filter(({ id }) => id !== "6"));
+    grid.setData((data) => data.filter(({ id }) => id !== "2"));
+
+    expect(grid.getFocusedRowId()).toBe("3");
+  });
 });
