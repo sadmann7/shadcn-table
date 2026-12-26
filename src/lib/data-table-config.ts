@@ -147,6 +147,7 @@ export interface DataTableQueryState<TConfig extends AnyDataTableConfig> {
     query: InferDataTableQuery<TConfig>,
     options?: DataTableQueryChangeOptions,
   ): unknown;
+  isPending?: boolean;
 }
 
 type CreateDataTableConfig<

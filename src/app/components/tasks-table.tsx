@@ -66,7 +66,6 @@ export function TasksTable({
     queryState,
     columns: tasksTableColumns,
     facets: tableFacets,
-    isFetching: queryState.isPending,
     initialState: { columnPinning: { start: ["select"], end: ["actions"] } },
     getRowId: (row) => row.id,
     enableRowRangeSelection: true,
