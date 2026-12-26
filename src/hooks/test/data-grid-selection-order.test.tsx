@@ -326,6 +326,74 @@ describe.each([
     expect(grid.scrollToIndex).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["first corner", "1", "3", "1", ["2", "3"], "2"],
+    ["last corner", "1", "3", "3", ["1", "2"], "1"],
+    ["first corner of a range dragged up", "4", "2", "4", ["2", "3"], "3"],
+    ["last corner of a range dragged up", "4", "2", "2", ["3", "4"], "4"],
+  ])(
+    "keeps the rest of a selection when its %s is removed",
+    (_corner, from, to, removedId, remainingIds, focusedId) => {
+      const grid = renderGrid();
+      grid.selectNames(from, to);
+      grid.scrollToIndex.mockClear();
+
+      grid.setData(skaters.filter(({ id }) => id !== removedId));
+
+      expect(grid.getSelectedRowIds()).toEqual(remainingIds);
+      expect(grid.getTable().getFocusedCell()?.row.id).toBe(focusedId);
+      expect(grid.scrollToIndex).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves rows added beside a removed corner out of the selection", () => {
+    const grid = renderGrid();
+    grid.selectNames("1", "3");
+
+    grid.setData([
+      { id: "5", name: "e", score: 0 },
+      ...skaters.filter(({ id }) => id !== "1"),
+    ]);
+
+    expect(grid.getSelectedRowIds()).toEqual(["2", "3"]);
+  });
+
+  it("keeps each of several selections when a shared corner row is removed", () => {
+    const grid = renderGrid();
+    grid.selectNames("1", "2");
+    act(() =>
+      grid.getTable().selectCellRange(
+        {
+          anchorRowId: "4",
+          anchorColumnId: "score",
+          focusRowId: "2",
+          focusColumnId: "score",
+        },
+        { mode: "include" },
+      ),
+    );
+
+    grid.setData(skaters.filter(({ id }) => id !== "2"));
+
+    expect(
+      grid
+        .getTable()
+        .getSelectedCells()
+        .map(({ rowId, columnId }) => `${rowId}:${columnId}`),
+    ).toEqual(["1:name", "3:score", "4:score"]);
+  });
+
+  it("keeps selecting when the row a drag started on is removed", () => {
+    const grid = renderGrid();
+    fireEvent.mouseDown(screen.getByTestId("1"));
+    fireEvent.mouseOver(screen.getByTestId("2"));
+
+    grid.setData(skaters.filter(({ id }) => id !== "1"));
+    fireEvent.mouseOver(screen.getByTestId("3"));
+
+    expect(grid.getSelectedRowIds()).toEqual(["2", "3"]);
+  });
+
   it("keeps the selection through an edit", async () => {
     const grid = renderGrid();
     grid.sort();
