@@ -575,6 +575,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/hide-column.ts",
           "type": "registry:lib"
         }
@@ -599,6 +603,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -634,6 +642,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -693,6 +705,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
@@ -725,6 +741,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -773,6 +793,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
@@ -810,6 +834,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -888,6 +916,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         }
       ]

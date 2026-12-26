@@ -48,6 +48,7 @@ import {
 import {
   type DataGridFeatures,
   dataGridFeatures,
+  type SaveFailure,
 } from "@/lib/data-grid-features";
 import {
   getCellElement,
@@ -128,11 +129,15 @@ function useDataGrid<TData extends RowData>({
   } | null>(null);
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
-  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataProp;
   const contextDir = useDirection();
   const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
   const tableRef = React.useRef<Table<DataGridFeatures, TData>>(null);
+  const dataWithSaves = React.useMemo(
+    () => tableRef.current?.getDataWithSaves(dataProp) ?? dataProp,
+    [dataProp],
+  );
+  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataWithSaves;
   const rowVirtualizerRef =
     React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const columnVirtualizerRef =
@@ -166,6 +171,7 @@ function useDataGrid<TData extends RowData>({
   const resetRangesRef = React.useRef<CellSelectionState | null>(null);
   const shownRowsRef = React.useRef<{ id: string }[]>([]);
   const hasFocusRef = React.useRef(false);
+  const failedToastIdRef = React.useRef<string | number>(undefined);
   const isUndoRedoSkipShownRef = React.useRef(false);
   const editSessionRef = React.useRef<EditSession | null>(null);
   const propsRef = useValueAsRef(props);
@@ -836,6 +842,14 @@ function useDataGrid<TData extends RowData>({
   const table = useTable(tableOptions, selectTableState);
   // Building rows for each new `data` lets the data feature tell a rollback from a pending edit.
   table.getCoreRowModel();
+
+  useIsoLayoutEffect(
+    () =>
+      table.setSavedData(dataProp, (failure) =>
+        toastSaveFailure(failure, failedToastIdRef),
+      ),
+    [table, dataProp],
+  );
 
   // Ranges only store their corner cells, so moving rows or columns changes what they cover.
   useIsoLayoutEffect(() => {
@@ -2614,6 +2628,35 @@ function toastUndoRedoSkip({
       ? `Nothing ${action} because the ${isSingle ? "cell has" : "cells have"} changed since`
       : `Action ${action}, except ${skippedCount.toLocaleString()} ${isSingle ? "cell that has" : "cells that have"} changed since`,
   );
+}
+
+function toastSaveFailure(
+  { count, error, retry, dismiss }: SaveFailure,
+  toastIdRef: React.RefObject<string | number | undefined>,
+) {
+  const id = toast.error(
+    `Couldn't save ${count.toLocaleString()} ${count === 1 ? "change" : "changes"}`,
+    {
+      id: toastIdRef.current,
+      description: error instanceof Error ? error.message : undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: {
+        label: "Retry",
+        onClick: () => {
+          toastIdRef.current = undefined;
+          if (retry() === 0) {
+            toast.info("Nothing to retry because the cells have changed since");
+          }
+        },
+      },
+      onDismiss: () => {
+        if (toastIdRef.current !== id) return;
+        toastIdRef.current = undefined;
+        dismiss();
+      },
+    },
+  );
+  toastIdRef.current = id;
 }
 
 // Sonner's toaster is a live region, and the grid announces this itself.

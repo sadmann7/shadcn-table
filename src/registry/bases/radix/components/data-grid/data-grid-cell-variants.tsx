@@ -120,7 +120,7 @@ export function LongTextCell<TData extends RowData>(
   const { cell, isEditing, readOnly } = props;
   const initialValue = getTextCellValue(useCellValue(cell));
   const { value, setDraftValue, clearDraft } = useCellDraft({
-    key: initialValue,
+    key: cell.table.options.saveChanges ? cell.id : initialValue,
     fallback: initialValue,
     enabled: isEditing,
   });
