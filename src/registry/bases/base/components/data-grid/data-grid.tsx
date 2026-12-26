@@ -528,13 +528,27 @@ function DataGridViewport<TData extends RowData>({
 
   const virtualRows = rowVirtualizer.getVirtualItems();
   const focusedRowId = table.getFocusedCell()?.row.id;
+  const mountedRowKeysRef = React.useRef(new Map<string, number>());
   const rowSlots = getRowSlots(virtualRows, {
     focusedRowIndex:
       focusedRowId === undefined ? -1 : getRowDisplayIndex(table, focusedRowId),
+    focusedRowKey:
+      focusedRowId === undefined
+        ? undefined
+        : mountedRowKeysRef.current.get(focusedRowId),
     viewportHeight: rowVirtualizer.scrollRect?.height ?? 0,
     rowSize,
     overscan: rowVirtualizer.options.overscan,
     count: rows.length,
+  });
+
+  useIsoLayoutEffect(() => {
+    const mountedRowKeys = mountedRowKeysRef.current;
+    mountedRowKeys.clear();
+    for (const { index } of virtualRows) {
+      const row = rows[index];
+      if (row) mountedRowKeys.set(row.id, getRowSlotKey(index, rowSlots));
+    }
   });
 
   const onDataGridContextMenu = React.useCallback(
@@ -708,6 +722,7 @@ interface RowSlots {
   windowLength: number;
   spareKey: number;
   anchorIndex: number | null;
+  anchorKey: number;
 }
 
 function getRowWindowSize({
@@ -735,8 +750,9 @@ function getRowSlots(
   items: VirtualItem[],
   {
     focusedRowIndex,
+    focusedRowKey,
     ...windowOptions
-  }: { focusedRowIndex: number } & Omit<
+  }: { focusedRowIndex: number; focusedRowKey?: number } & Omit<
     Parameters<typeof getRowWindowSize>[0],
     "fallbackVisibleCount"
   >,
@@ -761,19 +777,21 @@ function getRowSlots(
   const isFocusedRowMounted =
     focusedRowIndex !== -1 &&
     items.some((item) => item.index === focusedRowIndex);
+  const anchorIndex =
+    pinnedIndex ?? (isFocusedRowMounted ? focusedRowIndex : null);
   return {
     windowLength,
     spareKey,
-    anchorIndex: pinnedIndex ?? (isFocusedRowMounted ? focusedRowIndex : null),
+    anchorIndex,
+    anchorKey: focusedRowKey ?? (anchorIndex ?? 0) % spareKey,
   };
 }
 
 function getRowSlotKey(
   index: number,
-  { windowLength, spareKey, anchorIndex }: RowSlots,
+  { windowLength, spareKey, anchorIndex, anchorKey }: RowSlots,
 ) {
   if (anchorIndex === null) return index % windowLength;
-  const anchorKey = anchorIndex % spareKey;
   if (index === anchorIndex) return anchorKey;
   const key = index % windowLength;
   return key === anchorKey ? spareKey : key;

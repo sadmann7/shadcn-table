@@ -1,0 +1,194 @@
+import type { ColumnDef } from "@tanstack/react-table";
+
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DataGridFeatures } from "@/lib/data-grid-features";
+
+import { DataGrid as BaseDataGrid } from "@/registry/bases/base/components/data-grid/data-grid";
+import { useDataGrid as useBaseDataGrid } from "@/registry/bases/base/hooks/use-data-grid";
+import { DataGrid as RadixDataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
+import { useDataGrid as useRadixDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
+import { DataGrid as UiSdkDataGrid } from "@/registry/bases/ui-sdk/components/data-grid/data-grid";
+import { useDataGrid as useUiSdkDataGrid } from "@/registry/bases/ui-sdk/hooks/use-data-grid";
+
+interface Skater {
+  id: string;
+  name: string;
+}
+
+const skaters: Skater[] = Array.from({ length: 100 }, (_, index) => ({
+  id: String(index + 1),
+  name: `Skater ${index + 1}`,
+}));
+
+const columns: ColumnDef<DataGridFeatures, Skater>[] = [
+  {
+    id: "name",
+    accessorKey: "name",
+    filterFn: (row, columnId, value) => row.getValue(columnId) !== value,
+  },
+];
+
+describe.each([
+  ["radix", RadixDataGrid, useRadixDataGrid],
+  ["base", BaseDataGrid, useBaseDataGrid],
+  ["ui-sdk", UiSdkDataGrid, useUiSdkDataGrid],
+])("rows changing in a %s grid", (_base, DataGrid, useDataGrid) => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 800, 360),
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function renderGrid({ hasRowIds = true } = {}) {
+    const onDataChange = vi.fn();
+    const grid: {
+      table?: ReturnType<typeof useDataGrid<Skater>>["table"];
+      setData?: React.Dispatch<React.SetStateAction<Skater[]>>;
+    } = {};
+
+    function Grid() {
+      const [data, setData] = React.useState(skaters);
+      const dataGrid = useDataGrid({
+        data,
+        columns,
+        onDataChange,
+        ...(hasRowIds && { getRowId: (row: Skater) => row.id }),
+      });
+      Object.assign(grid, { table: dataGrid.table, setData });
+      return <DataGrid {...dataGrid} />;
+    }
+    const { container } = render(<Grid />);
+    const table = grid.table;
+    if (!table) throw new Error("The grid didn't render");
+
+    return {
+      table,
+      setData: (update: (data: Skater[]) => Skater[]) =>
+        act(() => grid.setData?.(update)),
+      type: (rowId: string, text: string) => {
+        act(() =>
+          table.getRow(rowId).getAllCellsByColumnId().name?.startEditing(),
+        );
+        const editor = screen.getByRole("textbox");
+        editor.textContent = text;
+        fireEvent.input(editor);
+        return editor;
+      },
+      press: (key: string) =>
+        fireEvent.keyDown(document.activeElement ?? document.body, { key }),
+      getChanges: () =>
+        onDataChange.mock.calls.flatMap(([, details]) => details.changes),
+      getFocusedRowId: () =>
+        document.activeElement?.closest<HTMLElement>("[data-row-id]")?.dataset
+          .rowId,
+      getMountedRowCount: () =>
+        container.querySelectorAll('[data-slot="data-grid-row"]').length,
+    };
+  }
+
+  function moveRow(rowId: string, index: number) {
+    return (data: Skater[]) => {
+      const others = data.filter(({ id }) => id !== rowId);
+      others.splice(index, 0, ...data.filter(({ id }) => id === rowId));
+      return others;
+    };
+  }
+
+  it.each([
+    ["down", 7],
+    ["up", 0],
+    ["out of view", 90],
+  ])("keeps typed text when its row moves %s", (_direction, index) => {
+    const grid = renderGrid();
+    const editor = grid.type("3", "typed");
+
+    grid.setData(moveRow("3", index));
+
+    expect(screen.getByRole("textbox")).toBe(editor);
+    expect(editor.textContent).toBe("typed");
+    expect(document.activeElement).toBe(editor);
+    grid.press("Enter");
+    expect(grid.getChanges()).toMatchObject([
+      { rowId: "3", columnId: "name", newValue: "typed" },
+    ]);
+  });
+
+  it("keeps each row mounted once as the focused row moves around", () => {
+    const grid = renderGrid();
+    const rowCount = grid.getMountedRowCount();
+    grid.type("3", "typed");
+
+    for (const index of [20, 1, 60, 5]) {
+      grid.setData(moveRow("3", index));
+      act(() => grid.table.setFocusedCell("2", "name"));
+      act(() => grid.table.setFocusedCell("3", "name"));
+    }
+
+    expect(grid.getMountedRowCount()).toBe(rowCount);
+  });
+
+  it("moves on to the next row when the edited row is removed", () => {
+    const grid = renderGrid();
+    grid.type("3", "typed");
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3" && id !== "4"));
+
+    expect(grid.table.getEditingCell()).toBeNull();
+    expect(grid.getFocusedRowId()).toBe("5");
+    expect(grid.getChanges()).toEqual([]);
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBe("6");
+  });
+
+  it("moves back a row when the edited row was the last one", () => {
+    const grid = renderGrid();
+    grid.type("3", "typed");
+
+    grid.setData((data) => data.slice(0, 2));
+
+    expect(grid.getFocusedRowId()).toBe("2");
+    grid.press("ArrowUp");
+    expect(grid.getFocusedRowId()).toBe("1");
+  });
+
+  it("moves on when a filter hides the edited row", () => {
+    const grid = renderGrid();
+    grid.type("3", "typed");
+
+    act(() => grid.table.setColumnFilters([{ id: "name", value: "Skater 3" }]));
+
+    expect(grid.table.getEditingCell()).toBeNull();
+    expect(grid.getFocusedRowId()).toBe("4");
+  });
+
+  it("stops editing when every row is removed", () => {
+    const grid = renderGrid();
+    grid.type("3", "typed");
+
+    grid.setData(() => []);
+    expect(grid.table.getEditingCell()).toBeNull();
+
+    grid.setData(() => skaters);
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBe("4");
+  });
+
+  it("moves on when the edited row is removed without row ids", () => {
+    const grid = renderGrid({ hasRowIds: false });
+    grid.type("2", "typed");
+
+    grid.setData((data) => data.slice(0, 2));
+
+    expect(grid.table.getEditingCell()).toBeNull();
+    expect(grid.getFocusedRowId()).toBe("1");
+  });
+});
