@@ -394,6 +394,19 @@ describe.each([
     expect(grid.table.getSelectedCells()).toHaveLength(1);
   });
 
+  it("moves on after a press outside that kept focus in the grid", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    document.elementsFromPoint = () => [];
+    fireEvent.mouseDown(screen.getByText("Outside"));
+    Reflect.deleteProperty(document, "elementsFromPoint");
+    act(() => grid.table.setFocusedCell("3", "name"));
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3"));
+
+    expect(grid.getFocusedRowId()).toBe("4");
+  });
+
   it("doesn't take focus after a dialog outside the grid closes", () => {
     const grid = renderGrid();
     const dialog = document.createElement("div");
@@ -435,6 +448,12 @@ describe.each([
         remainingIds,
       );
       expect(grid.getFocusedRowId()).toBe("2");
+
+      const previousIds = operation ? remainingIds : [...remainingIds, "7"];
+      grid.setData(() => skaters);
+      expect(grid.table.getSelectedCells().map(({ rowId }) => rowId)).toEqual(
+        previousIds,
+      );
     },
   );
 
