@@ -85,7 +85,12 @@ describe.each([
         ...(hasRowIds && { getRowId: (row: Skater) => row.id }),
       });
       Object.assign(grid, { table: dataGrid.table, setData });
-      return <DataGrid {...dataGrid} />;
+      return (
+        <>
+          <button>Outside</button>
+          <DataGrid {...dataGrid} />
+        </>
+      );
     }
     const { container } = render(<Grid />);
     const table = grid.table;
@@ -99,6 +104,15 @@ describe.each([
         act(() =>
           table.getRow(rowId).getAllCellsByColumnId()[columnId]?.startEditing(),
         ),
+      focus: (rowId: string) => {
+        act(() => screen.getByRole("grid").focus());
+        act(() => table.setFocusedCell(rowId, "name"));
+        expect(document.activeElement).toBe(
+          container.querySelector(
+            `[data-row-id="${rowId}"][data-column-id="name"]`,
+          ),
+        );
+      },
       type: (rowId: string, text: string) => {
         act(() =>
           table.getRow(rowId).getAllCellsByColumnId().name?.startEditing(),
@@ -247,5 +261,132 @@ describe.each([
 
     expect(grid.table.getEditingCell()).toBeNull();
     expect(grid.getFocusedRowId()).toBe("1");
+  });
+
+  it("moves on to the next row when the focused row is removed", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3" && id !== "4"));
+
+    expect(grid.getFocusedRowId()).toBe("5");
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBe("6");
+  });
+
+  it.each([true, false])(
+    "moves back a row when the focused row was the last one (row ids: %s)",
+    (hasRowIds) => {
+      const grid = renderGrid({ hasRowIds });
+      const lastRowId = hasRowIds ? "3" : "2";
+      const previousRowId = hasRowIds ? "2" : "1";
+      grid.focus(lastRowId);
+
+      grid.setData((data) => data.slice(0, 2));
+
+      expect(grid.getFocusedRowId()).toBe(previousRowId);
+      grid.press("ArrowUp");
+      expect(grid.getFocusedRowId()).toBe(hasRowIds ? "1" : "0");
+    },
+  );
+
+  it("moves on when a filter hides the focused row", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    act(() => grid.table.setColumnFilters([{ id: "name", value: "Skater 3" }]));
+
+    expect(grid.getFocusedRowId()).toBe("4");
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBe("5");
+  });
+
+  it("moves on when a focused row scrolled out of view is removed", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    const dataGrid = screen.getByRole("grid");
+    act(() => {
+      dataGrid.scrollTop = 2000;
+      fireEvent.scroll(dataGrid);
+    });
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3"));
+
+    expect(dataGrid.scrollTop).toBe(2000);
+    expect(dataGrid.contains(document.activeElement)).toBe(true);
+    expect(grid.table.getFocusedCell()?.row.id).toBe("4");
+    grid.press("ArrowDown");
+    expect(grid.table.getFocusedCell()?.row.id).toBe("5");
+  });
+
+  it("goes back to the focused row when every row leaves and returns", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    grid.setData(() => []);
+    expect(document.activeElement).toBe(screen.getByRole("grid"));
+
+    grid.setData(() => skaters);
+    expect(grid.getFocusedRowId()).toBe("3");
+  });
+
+  it("goes to the first row when other rows replace every row", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    grid.setData(() => []);
+    grid.setData(() => skaters.slice(50));
+
+    expect(grid.getFocusedRowId()).toBe("51");
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBe("52");
+  });
+
+  it("keeps the keyboard in the grid when every row is deleted", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    act(() => grid.table.deleteRows(skaters.map(({ id }) => id)));
+    grid.setData(() => []);
+    expect(document.activeElement).toBe(screen.getByRole("grid"));
+
+    grid.setData(() => skaters);
+    grid.press("ArrowDown");
+    expect(grid.getFocusedRowId()).toBeDefined();
+  });
+
+  it("leaves focus outside the grid when the focused row is removed", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    const button = screen.getByText("Outside");
+    act(() => button.focus());
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3"));
+    expect(document.activeElement).toBe(button);
+    expect(grid.table.getFocusedCell()?.row.id).toBe("4");
+
+    act(() => button.blur());
+    grid.setData((data) => data.filter(({ id }) => id !== "4"));
+    expect(document.activeElement).toBe(document.body);
+    expect(grid.table.getFocusedCell()?.row.id).toBe("5");
+
+    act(() => screen.getByRole("grid").focus());
+    act(() => grid.table.setFocusedCell("7", "name"));
+    expect(grid.getFocusedRowId()).toBe("7");
+  });
+
+  it("moves on when every selected row is removed", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "ArrowDown",
+      shiftKey: true,
+    });
+    expect(grid.table.getSelectedCells()).toHaveLength(2);
+
+    grid.setData((data) => data.filter(({ id }) => id !== "3" && id !== "4"));
+
+    expect(grid.getFocusedRowId()).toBe("5");
+    expect(grid.table.getSelectedCells()).toHaveLength(1);
   });
 });
