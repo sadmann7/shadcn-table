@@ -900,6 +900,27 @@ function useDataGrid<TData extends RowData>({
     currentTable.setCellSelection(ranges);
   });
 
+  const shownRowsRef = React.useRef<{ id: string }[]>([]);
+
+  useIsoLayoutEffect(() => {
+    const { rows, rowsById } = table.getRowModel();
+    const previousRows = shownRowsRef.current;
+    shownRowsRef.current = rows;
+
+    const editingCell = table.getEditingCell();
+    if (!editingCell || rowsById[editingCell.rowId]) return;
+
+    const index = previousRows.findIndex(({ id }) => id === editingCell.rowId);
+    const getIsShown = ({ id }: { id: string }) => rowsById[id] !== undefined;
+    const nextRow =
+      previousRows.slice(index + 1).find(getIsShown) ??
+      previousRows.slice(0, index).filter(getIsShown).at(-1) ??
+      rows[0];
+    table.discardEditingDraft();
+    if (nextRow) focusCell(nextRow.id, editingCell.columnId, false);
+    else table.setEditingCell(null);
+  });
+
   React.useEffect(
     () => () => {
       const currentTable = tableRef.current;

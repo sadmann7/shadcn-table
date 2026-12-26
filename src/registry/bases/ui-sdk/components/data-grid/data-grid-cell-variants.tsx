@@ -1994,6 +1994,7 @@ function useCellEditorPosition(
     resizeObserver.observe(editor);
     resizeObserver.observe(anchor);
     const mutationObserver = new MutationObserver(position);
+    const moveObserver = new MutationObserver(place);
     const row = anchor.closest('[data-slot="data-grid-row"]');
     if (row) {
       mutationObserver.observe(row, {
@@ -2001,6 +2002,7 @@ function useCellEditorPosition(
         attributeFilter: ["style"],
         subtree: true,
       });
+      moveObserver.observe(row, { attributeFilter: ["data-index"] });
     }
     // Pinned cells stay put while the layer scrolls with the rows.
     const onScroll = () => flushSync(position);
@@ -2009,6 +2011,7 @@ function useCellEditorPosition(
     return () => {
       resizeObserver.disconnect();
       mutationObserver.disconnect();
+      moveObserver.disconnect();
       grid?.removeEventListener("scroll", onScroll);
       anchor.removeAttribute("aria-owns");
       setIsEditorBehindPinned?.(false);
