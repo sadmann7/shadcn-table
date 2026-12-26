@@ -383,6 +383,33 @@ describe.each([
     ).toEqual(["1:name", "3:score", "4:score"]);
   });
 
+  it.each([
+    ["at once", true],
+    ["later", false],
+  ])(
+    "keeps checked rows selected when one is removed and a column is hidden %s",
+    (_when, isAtOnce) => {
+      const grid = renderGrid();
+      grid.check("1", "2");
+      fireEvent.click(screen.getByTestId("4"), { ctrlKey: true });
+      const remaining = skaters.filter(({ id }) => id !== "1");
+      const hideScore = () =>
+        grid.getTable().getColumn("score")?.toggleVisibility(false);
+
+      if (isAtOnce) {
+        act(() => {
+          grid.setData(remaining);
+          hideScore();
+        });
+      } else {
+        grid.setData(remaining);
+        act(hideScore);
+      }
+
+      expect(grid.getSelectedRowIds()).toEqual(["2", "4"]);
+    },
+  );
+
   it("keeps selecting when the row a drag started on is removed", () => {
     const grid = renderGrid();
     fireEvent.mouseDown(screen.getByTestId("1"));

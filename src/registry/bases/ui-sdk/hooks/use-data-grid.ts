@@ -847,8 +847,8 @@ function useDataGrid<TData extends RowData>({
     gridViewRef.current = { rows, viewKey, firstColumnId, lastColumnId };
     if (!previousView) return;
 
-    const cellSelection = currentTable.atoms.cellSelection.get();
-    const derivedRanges = derivedRangesRef.current;
+    let cellSelection = currentTable.atoms.cellSelection.get();
+    let derivedRanges = derivedRangesRef.current;
     const isEdgeColumnChanged =
       previousView.firstColumnId !== firstColumnId ||
       previousView.lastColumnId !== lastColumnId;
@@ -861,20 +861,34 @@ function useDataGrid<TData extends RowData>({
         currentTable.getHasCellRangeSelection();
 
     if (!isStretched) {
+      const previousRanges = cellSelection;
       const remainingRanges =
         previousView.rows === rows
-          ? cellSelection
-          : cellSelection.map((range) =>
+          ? previousRanges
+          : previousRanges.map((range) =>
               getRemainingRange(range, previousView.rows, rowsById),
             );
-      if (remainingRanges.some((range, i) => range !== cellSelection[i])) {
+      if (
+        remainingRanges.some((range, index) => range !== previousRanges[index])
+      ) {
+        derivedRanges =
+          derivedRanges?.map(
+            (range) => remainingRanges[previousRanges.indexOf(range)] ?? range,
+          ) ?? null;
+        derivedRangesRef.current = derivedRanges;
+        cellSelection = remainingRanges;
         resetRangesRef.current = remainingRanges;
         currentTable.setCellSelection(remainingRanges);
         const focusedCell = getFocusedCellPosition(remainingRanges);
         if (focusedCell && currentTable.getCellDragAnchor()) {
           currentTable.startCellDrag(focusedCell);
         }
-        return;
+        // Firefox fires no `focusout` when the focused cell is removed.
+        const doc = ownerDocument(dataGridRef.current);
+        const element = activeElement(doc);
+        if (focusedCell && (!element || element === doc.body)) {
+          focusCellElement(focusedCell, false);
+        }
       }
 
       if (
