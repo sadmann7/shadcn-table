@@ -1,6 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +35,16 @@ const columns: ColumnDef<DataGridFeatures, Skater>[] = [
     accessorKey: "name",
     filterFn: (row, columnId, value) => row.getValue(columnId) !== value,
   },
+  {
+    id: "rank",
+    accessorKey: "id",
+    meta: {
+      label: "Rank",
+      editor: ({ onValueChange }) => (
+        <button onClick={() => onValueChange("typed")}>Pick</button>
+      ),
+    },
+  },
 ];
 
 describe.each([
@@ -37,8 +53,13 @@ describe.each([
   ["ui-sdk", UiSdkDataGrid, useUiSdkDataGrid],
 ])("rows changing in a %s grid", (_base, DataGrid, useDataGrid) => {
   beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 0, 800, 360),
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const index = this.closest<HTMLElement>("[data-index]")?.dataset.index;
+        return index === undefined
+          ? new DOMRect(0, 0, 800, 360)
+          : new DOMRect(0, Number(index) * 36, 800, 36);
+      },
     );
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
@@ -74,6 +95,10 @@ describe.each([
       table,
       setData: (update: (data: Skater[]) => Skater[]) =>
         act(() => grid.setData?.(update)),
+      edit: (rowId: string, columnId: string) =>
+        act(() =>
+          table.getRow(rowId).getAllCellsByColumnId()[columnId]?.startEditing(),
+        ),
       type: (rowId: string, text: string) => {
         act(() =>
           table.getRow(rowId).getAllCellsByColumnId().name?.startEditing(),
@@ -168,6 +193,38 @@ describe.each([
 
     expect(grid.table.getEditingCell()).toBeNull();
     expect(grid.getFocusedRowId()).toBe("4");
+  });
+
+  it("drops a custom editor's draft when a filter hides its row", () => {
+    const grid = renderGrid();
+    grid.edit("3", "rank");
+    fireEvent.click(screen.getByText("Pick"));
+
+    act(() => grid.table.setColumnFilters([{ id: "name", value: "Skater 3" }]));
+
+    expect(grid.table.getEditingCell()).toBeNull();
+    expect(grid.getChanges()).toEqual([]);
+  });
+
+  it("opens an editor the other way when its row moves to the bottom", async () => {
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get: () => document.body,
+    });
+    const grid = renderGrid();
+    grid.edit("1", "rank");
+    const editor = document.querySelector<HTMLElement>(
+      "[data-grid-cell-editor]",
+    );
+    const getSide = () =>
+      editor?.dataset.side ??
+      (Number.parseFloat(editor?.style.top ?? "") < 0 ? "top" : "bottom");
+    await waitFor(() => expect(getSide()).toBe("bottom"));
+
+    grid.setData(moveRow("1", 9));
+
+    await waitFor(() => expect(getSide()).toBe("top"));
+    expect(document.contains(editor)).toBe(true);
   });
 
   it("stops editing when every row is removed", () => {

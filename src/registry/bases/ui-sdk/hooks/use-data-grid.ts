@@ -916,6 +916,7 @@ function useDataGrid<TData extends RowData>({
       previousRows.slice(index + 1).find(getIsShown) ??
       previousRows.slice(0, index + 1).findLast(getIsShown) ??
       rows[0];
+    table.discardEditingDraft();
     if (nextRow) focusCell(nextRow.id, editingCell.columnId, false);
     else table.setEditingCell(null);
   });

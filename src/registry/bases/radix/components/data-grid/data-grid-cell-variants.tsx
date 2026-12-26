@@ -1938,8 +1938,12 @@ function useCellEditorPlacement(
     observer.observe(editor);
     observer.observe(anchor);
     if (grid) observer.observe(grid);
+    const row = anchor.closest('[data-slot="data-grid-row"]');
+    const moveObserver = new MutationObserver(update);
+    if (row) moveObserver.observe(row, { attributeFilter: ["data-index"] });
     return () => {
       observer.disconnect();
+      moveObserver.disconnect();
       anchor.removeAttribute("aria-owns");
       setIsEditorBehindPinned?.(false);
     };
