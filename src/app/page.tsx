@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { JsonLd } from "@/components/json-ld";
 import { PageIntro } from "@/components/page-intro";
 
-import { TasksClientTable } from "./components/tasks-client-table";
 import { TasksTable } from "./components/tasks-table";
 import {
   TasksTableControlMenu,
@@ -43,9 +42,11 @@ async function TasksTableWrapper(props: PageProps<"/">) {
       getEstimatedHoursRange().catch(() => undefined),
     ]);
     return (
-      <TasksClientTable
+      <TasksTable
+        key="client"
+        mode="client"
         data={data}
-        estimatedHours={estimatedHours}
+        facets={{ estimatedHours }}
         dir={dir}
         filterMode={filterMode}
       />
@@ -55,11 +56,21 @@ async function TasksTableWrapper(props: PageProps<"/">) {
   const query = tasksTableConfig.parse(searchParams);
   const { filters, joinOperator } = query;
   const [tasks, facets] = await Promise.all([
-    getTasks(query).catch(() => ({ error: "The tasks couldn't be loaded." })),
+    getTasks(query).catch(() => ({
+      data: undefined,
+      error: "The tasks couldn't be loaded.",
+    })),
     getTaskFacets({ filters, joinOperator }).catch(() => undefined),
   ]);
 
   return (
-    <TasksTable {...tasks} facets={facets} dir={dir} filterMode={filterMode} />
+    <TasksTable
+      key="server"
+      mode="server"
+      {...tasks}
+      facets={facets}
+      dir={dir}
+      filterMode={filterMode}
+    />
   );
 }
