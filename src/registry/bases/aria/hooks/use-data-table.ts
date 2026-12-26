@@ -161,7 +161,7 @@ function useDataTable<
   rowCount,
   facets,
   data,
-  isFetching = false,
+  isFetching = queryState?.isPending ?? false,
   error,
   onRetry,
   columns,

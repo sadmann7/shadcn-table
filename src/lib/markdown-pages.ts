@@ -150,7 +150,7 @@ export const tasksTableConfig = createDataTableConfig<Task>()({
 - A column id the row type doesn't have is a type error, and so is default sorting on a column that isn't listed or has \`enableSorting: false\`. A nested field joins its path with \`_\`, as in \`owner_name\`.
 - Name the ids of computed columns, and any other \`id\` you set yourself, second: \`createDataTableConfig<Task, "total">()({ ... })\`.
 
-\`useDataTable\` takes the query as one controlled \`queryState\` object: the config, the \`query\` and its \`onQueryChange\`. \`useDataTableUrlState\` keeps the query in the URL and returns that object:
+\`useDataTable\` takes the query as one controlled \`queryState\` object: the config, the \`query\` and its \`onQueryChange\`, plus an optional \`isPending\` that sets \`isFetching\` when you leave it out. \`useDataTableUrlState\` keeps the query in the URL and returns that object:
 
 \`\`\`tsx
 const queryState = useDataTableUrlState(tasksTableConfig);
@@ -177,7 +177,7 @@ const { table } = useDataTable({
 - Use \`fetchStatus !== "idle"\` for \`isFetching\`, so a request paused offline shows as refreshing rather than as settled.
 - \`retry: 1\` shows a server error after one retry instead of TanStack Query's default of three, which can take about 7 seconds.
 - Typed text and number filters and the search box reach \`onQueryChange\` once typing pauses for 300 ms. Sorting, paging and select, date and boolean filters reach it at once. A custom control that calls \`table.setGlobalFilter\` or \`column.setFilterValue\` gets the same wait; one that calls \`onQueryChange\` itself applies at once. Text still waiting for that pause when the table unmounts isn't sent, because \`onQueryChange\` could then change a page the user already left.
-- When rows are deleted or filtered away and the current page no longer exists, the table moves to the last page that does and calls \`onQueryChange\` once. It waits until loading and fetching end, so pass \`isFetching\`. A server table moves only when \`data\` is empty and \`rowCount\` says the page is gone; without \`rowCount\` it stays.
+- When rows are deleted or filtered away and the current page no longer exists, the table moves to the last page that does and calls \`onQueryChange\` once. It waits until loading and fetching end, so pass \`isFetching\` unless \`queryState\` has \`isPending\`. A server table moves only when \`data\` is empty and \`rowCount\` says the page is gone; without \`rowCount\` it stays.
 
 ### Filter counts and ranges
 
@@ -277,7 +277,7 @@ async function onQueryChange(next) {
 ### Server and client tables
 
 - The rows in \`data\` need every field of the config's row type, and can have more. A component that takes any config for its rows adds a type parameter, \`TConfig extends AnyDataTableConfig<TData>\`, and types \`queryState\` as \`DataTableQueryState<TConfig>\`.
-- A server component renders the rows for \`tasksTableConfig.parse(searchParams)\`. Pass \`{ shallow: false }\` to \`useDataTableUrlState\` so a URL change renders the server again, and pass its \`isPending\` as \`isFetching\` so the table shows refreshing meanwhile.
+- A server component renders the rows for \`tasksTableConfig.parse(searchParams)\`. Pass \`{ shallow: false }\` to \`useDataTableUrlState\` so a URL change renders the server again. The table shows refreshing meanwhile, because it reads \`isPending\` from \`queryState\`.
 - With \`mode: "client"\`, the table keeps the query in the URL but sorts, filters and pages every row of \`data\` in the browser.
 - A table that sorts, filters and pages \`data\` in memory and has no need to read its query leaves out \`queryState\`: \`useDataTable({ data, columns })\`. It stays on its page when \`data\` changes, or moves to the last page if its own is gone, and goes back to page 1 when sorting or filters do.
 - To use one config under two ids, wrap the call in a function that takes the \`id\` and call it for each. A finished config can't be spread.

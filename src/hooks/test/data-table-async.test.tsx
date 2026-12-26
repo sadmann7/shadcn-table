@@ -1,6 +1,12 @@
 import { virtual } from "@guidepup/virtual-screen-reader";
 import { createColumnHelper, useTable } from "@tanstack/react-table";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1409,7 +1415,6 @@ describe.each(bases)(
           void queryState.onQueryChange({ ...config.defaultQuery, page: 3 });
         const { table } = hooks.useDataTable({
           queryState,
-          isFetching: queryState.isPending,
           columns,
           data: noRows,
           rowCount: 0,
@@ -1546,6 +1551,86 @@ describe.each(bases)(
   },
 );
 
+describe.each(bases)("isFetching default ($name)", ({ hooks, urlHooks }) => {
+  it.each([
+    { isPending: true, isFetching: undefined, status: "refreshing" },
+    { isPending: false, isFetching: undefined, status: "idle" },
+    { isPending: undefined, isFetching: undefined, status: "idle" },
+    { isPending: true, isFetching: false, status: "idle" },
+    { isPending: false, isFetching: true, status: "refreshing" },
+  ])(
+    "is $status with isPending $isPending and isFetching $isFetching",
+    ({ isPending, isFetching, status }) => {
+      const { result } = renderHook(() =>
+        hooks.useDataTable({
+          queryState: {
+            config,
+            query: config.defaultQuery,
+            onQueryChange: vi.fn(),
+            isPending,
+          },
+          isFetching,
+          columns,
+          data: tasks.slice(0, 2),
+          rowCount: 6,
+        }),
+      );
+
+      expect(result.current.table.options.status).toBe(status);
+      expect(result.current.table.options.isFetching).toBe(
+        status === "refreshing",
+      );
+    },
+  );
+
+  it.each(["client", "server"] as const)(
+    "matches an explicit false through a shallow URL change in %s mode",
+    async (mode) => {
+      async function getRenders(isFetching?: boolean) {
+        const renders: unknown[] = [];
+        const { result, unmount } = renderHook(
+          () => {
+            const queryState = urlHooks.useDataTableUrlState(config);
+            const { table } = hooks.useDataTable({
+              queryState,
+              mode,
+              isFetching,
+              columns,
+              data: tasks,
+            });
+            const { status, isFetching: isTableFetching } = table.options;
+            const { pageIndex } = table.state.pagination;
+            renders.push([
+              queryState.isPending,
+              status,
+              isTableFetching,
+              pageIndex,
+            ]);
+            return { table, queryState };
+          },
+          {
+            wrapper: ({ children }) => (
+              <NuqsTestingAdapter hasMemory>{children}</NuqsTestingAdapter>
+            ),
+          },
+        );
+        await act(async () => result.current.table.setPageIndex(1));
+        await vi.waitFor(() =>
+          expect(result.current.queryState.query.page).toBe(2),
+        );
+        await act(() => wait(100));
+        unmount();
+        return renders;
+      }
+
+      const renders = await getRenders();
+
+      expect(renders.at(-1)).toEqual([false, "idle", false, 1]);
+      expect(renders).toEqual(await getRenders(false));
+    },
+  );
+});
+
 describe.each(bases)("useDataTableUrlState ($name)", ({ urlHooks }) => {
   it("writes only the page on a page change when defaults stay in the URL", async () => {
     const app = renderUrlState(urlHooks);
@@ -1675,13 +1760,11 @@ describe("useDataTableUrlState with server components", () => {
     }
 
     function Harness() {
-      const { query, onQueryChange, isPending } =
-        radixUrlHooks.useDataTableUrlState(config, {
-          shallow: false,
-        });
+      const queryState = radixUrlHooks.useDataTableUrlState(config, {
+        shallow: false,
+      });
       const { table } = radixHooks.useDataTable({
-        queryState: { config, query, onQueryChange },
-        isFetching: isPending,
+        queryState,
         columns,
         data: tasks.slice(0, 2),
         rowCount: 6,
@@ -1690,7 +1773,7 @@ describe("useDataTableUrlState with server components", () => {
       return (
         <>
           <RadixDataTable aria-label="Tasks" table={table} />
-          <ServerRows page={query.page} />
+          <ServerRows page={queryState.query.page} />
         </>
       );
     }
