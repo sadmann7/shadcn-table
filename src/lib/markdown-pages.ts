@@ -150,7 +150,7 @@ export const tasksTableConfig = createDataTableConfig<Task>()({
 - A column id the row type doesn't have is a type error, and so is default sorting on a column that isn't listed or has \`enableSorting: false\`. A nested field joins its path with \`_\`, as in \`owner_name\`.
 - Name the ids of computed columns, and any other \`id\` you set yourself, second: \`createDataTableConfig<Task, "total">()({ ... })\`.
 
-\`useDataTable\` takes the query as one controlled \`queryState\` object: the config, the \`query\` and its \`onQueryChange\`, plus an optional \`isPending\` that sets \`isFetching\` when you leave it out. \`useDataTableUrlState\` keeps the query in the URL and returns that object:
+\`useDataTable\` takes the query as one controlled \`queryState\` object: the config, the \`query\` and its \`onQueryChange\`, plus an optional \`isPending\` that the table uses when you don't pass \`isFetching\`. \`useDataTableUrlState\` keeps the query in the URL and returns that object:
 
 \`\`\`tsx
 const queryState = useDataTableUrlState(tasksTableConfig);
@@ -177,7 +177,7 @@ const { table } = useDataTable({
 - Use \`fetchStatus !== "idle"\` for \`isFetching\`, so a request paused offline shows as refreshing rather than as settled.
 - \`retry: 1\` shows a server error after one retry instead of TanStack Query's default of three, which can take about 7 seconds.
 - Typed text and number filters and the search box reach \`onQueryChange\` once typing pauses for 300 ms. Sorting, paging and select, date and boolean filters reach it at once. A custom control that calls \`table.setGlobalFilter\` or \`column.setFilterValue\` gets the same wait; one that calls \`onQueryChange\` itself applies at once. Text still waiting for that pause when the table unmounts isn't sent, because \`onQueryChange\` could then change a page the user already left.
-- When rows are deleted or filtered away and the current page no longer exists, the table moves to the last page that does and calls \`onQueryChange\` once. It waits until loading and fetching end, so pass \`isFetching\` unless \`queryState\` has \`isPending\`. A server table moves only when \`data\` is empty and \`rowCount\` says the page is gone; without \`rowCount\` it stays.
+- When rows are deleted or filtered away and the current page no longer exists, the table moves to the last page that does and calls \`onQueryChange\` once. It waits until loading and fetching end, so pass \`isFetching\` when the browser fetches the rows. A server table moves only when \`data\` is empty and \`rowCount\` says the page is gone; without \`rowCount\` it stays.
 
 ### Filter counts and ranges
 

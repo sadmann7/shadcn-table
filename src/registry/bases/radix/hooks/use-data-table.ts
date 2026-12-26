@@ -161,7 +161,7 @@ function useDataTable<
   rowCount,
   facets,
   data,
-  isFetching = queryState?.isPending ?? false,
+  isFetching: isFetchingProp,
   error,
   onRetry,
   columns,
@@ -170,6 +170,7 @@ function useDataTable<
   pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   ...props
 }: UseDataTableProps<TData, TConfig>) {
+  const isFetching = isFetchingProp ?? queryState?.isPending ?? false;
   const queryProp = queryState?.query;
   const resolved = queryState
     ? getResolvedConfig(queryState.config)
