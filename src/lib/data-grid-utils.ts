@@ -1666,35 +1666,66 @@ export function registerDataGridRef<TData extends RowData>(
   gridRefsByStore.set(table.store, ref);
 }
 
+let usedGridRefs: React.RefObject<HTMLElement | null>[] = [];
+
+export function setLastUsedGrid<TData extends RowData>(
+  table: Table<DataGridFeatures, TData>,
+) {
+  const gridRef = gridRefsByStore.get(table.store);
+  if (!gridRef?.current || gridRef === usedGridRefs[0]) return;
+  usedGridRefs = [
+    gridRef,
+    ...usedGridRefs.filter((ref) => ref !== gridRef && ref.current),
+  ];
+}
+
 export function getIsGridShortcutTarget<TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   target: EventTarget | null,
 ) {
   const gridRef = gridRefsByStore.get(table.store);
   if (!gridRef) return true;
-  const nearestGrid = getNearestGrid(
+  const grid = getShortcutGrid(
     target instanceof Element ? target : document.body,
   );
-  return !nearestGrid || nearestGrid === gridRef.current;
+  return !grid || grid === gridRef.current;
 }
 
-function getNearestGrid(target: Element) {
+function getShortcutGrid(target: Element) {
   const ownGrid = target.closest(DATA_GRID_SELECTOR);
   if (ownGrid) return ownGrid;
 
+  const allGrids = Array.from(document.querySelectorAll(DATA_GRID_SELECTOR));
+  // Safari before 17.4 has no `checkVisibility`.
+  const shownGrids = allGrids.filter(
+    (grid) => grid.checkVisibility?.() ?? true,
+  );
+  const grids = shownGrids.length > 0 ? shownGrids : allGrids;
+
+  const lastUsedGrid = usedGridRefs.find(
+    ({ current }) => current && grids.includes(current),
+  )?.current;
+
+  const visited = new Set<Element>();
   let origin = target;
   let element: Element | null = target;
-  while (element) {
-    const grids = Array.from(element.querySelectorAll(DATA_GRID_SELECTOR));
-    if (grids.length > 0) {
-      const nextGrid = grids.find((grid) => getIsBefore(origin, grid));
-      return nextGrid ?? grids[0];
+  while (element && !visited.has(element)) {
+    visited.add(element);
+    const container = element;
+    const nearbyGrids = grids.filter((grid) => container.contains(grid));
+    if (nearbyGrids.length === 1) return nearbyGrids[0];
+    if (nearbyGrids.length > 1) {
+      return (
+        lastUsedGrid ??
+        nearbyGrids.find((grid) => getIsBefore(origin, grid)) ??
+        nearbyGrids[0]
+      );
     }
     const opener = getPopoverOpener(element);
     if (opener) origin = opener;
     element = opener ?? element.parentElement;
   }
-  return null;
+  return lastUsedGrid ?? grids[0];
 }
 
 function getIsBefore(element: Element, other: Element) {

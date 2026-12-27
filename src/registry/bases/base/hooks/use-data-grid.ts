@@ -60,6 +60,7 @@ import {
   getIsDataColumn,
   getIsEditableTarget,
   getIsEventOnScrollbar,
+  getIsGridShortcutTarget,
   getIsInPopover,
   getIsSameCellValue,
   getRowDisplayIndex,
@@ -69,6 +70,7 @@ import {
   renderDefaultCell,
   revokeFileObjectUrls,
   scrollCellIntoView,
+  setLastUsedGrid,
   stringifyUnknown,
 } from "@/lib/data-grid-utils";
 import { useDirection } from "@/registry/bases/base/ui/direction";
@@ -1600,7 +1602,10 @@ function useDataGrid<TData extends RowData>({
         const isInDataGrid = contains(dataGridElement, target);
         const isInSearchInput = target.closest('[role="search"]') !== null;
 
-        if (isInDataGrid || isInSearchInput || !isInInput) {
+        if (
+          getIsGridShortcutTarget(currentTable, target) &&
+          (isInDataGrid || isInSearchInput || !isInInput)
+        ) {
           event.preventDefault();
           event.stopPropagation();
 
@@ -1631,7 +1636,9 @@ function useDataGrid<TData extends RowData>({
           getIsInPopover(target, dataGridElement) &&
           !target.closest('[role="toolbar"]')
         ) &&
-        (isInDataGrid || !target.closest('[role="grid"]'))
+        (isInDataGrid ||
+          (!target.closest('[role="grid"]') &&
+            getIsGridShortcutTarget(currentTable, target)))
       ) {
         event.preventDefault();
         const isRedo = undoRedoKey === "y" || shiftKey;
@@ -1719,6 +1726,7 @@ function useDataGrid<TData extends RowData>({
 
     function onPointerDown() {
       isPointerFocus = true;
+      if (tableRef.current) setLastUsedGrid(tableRef.current);
     }
 
     function onPointerUp() {
@@ -1784,6 +1792,7 @@ function useDataGrid<TData extends RowData>({
       if (getIsInPopover(target, dataGridRef.current)) return;
       hasFocusRef.current = contains(dataGridRef.current, target);
       if (!hasFocusRef.current) return;
+      if (tableRef.current) setLastUsedGrid(tableRef.current);
 
       const columnId =
         target.closest<HTMLElement>('[data-slot="data-grid-header-cell"]')
