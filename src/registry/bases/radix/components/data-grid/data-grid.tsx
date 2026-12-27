@@ -14,7 +14,6 @@ import {
   defaultRangeExtractor,
   type Range,
   useVirtualizer,
-  type VirtualItem,
   type Virtualizer,
 } from "@tanstack/react-virtual";
 import { cn } from "cn";
@@ -262,6 +261,7 @@ function DataGridViewport<TData extends RowData>({
 
   const isScrollJumpingRef = React.useRef(false);
   const [jumpEndCount, setJumpEndCount] = React.useState(0);
+  const pinnedRowIndexRef = React.useRef<number | null>(null);
 
   const rowRangeExtractor = React.useCallback(
     ({ startIndex, endIndex, overscan: overscanProp, count }: Range) => {
@@ -287,13 +287,16 @@ function DataGridViewport<TData extends RowData>({
           ? -1
           : getRowDisplayIndex(table, focusedRowId);
       const indexes: number[] = [];
+      pinnedRowIndexRef.current = null;
       if (focusedRowIndex !== -1 && focusedRowIndex < start) {
+        pinnedRowIndexRef.current = focusedRowIndex;
         indexes.push(focusedRowIndex);
       }
       for (let index = start; index < start + total; index++) {
         indexes.push(index);
       }
       if (focusedRowIndex >= start + total && focusedRowIndex < count) {
+        pinnedRowIndexRef.current = focusedRowIndex;
         indexes.push(focusedRowIndex);
       }
       return indexes;
@@ -526,13 +529,19 @@ function DataGridViewport<TData extends RowData>({
   const virtualRows = rowVirtualizer.getVirtualItems();
   const focusedRowId = table.getFocusedCell()?.row.id;
   const mountedRowKeysRef = React.useRef(new Map<string, number>());
-  const rowSlots = getRowSlots(virtualRows, {
-    focusedRowIndex:
-      focusedRowId === undefined ? -1 : getRowDisplayIndex(table, focusedRowId),
-    focusedRowKey:
-      focusedRowId === undefined
-        ? undefined
-        : mountedRowKeysRef.current.get(focusedRowId),
+  const pinnedRowIndex = pinnedRowIndexRef.current;
+  const focusedRowIndex =
+    focusedRowId === undefined ? -1 : getRowDisplayIndex(table, focusedRowId);
+  const anchorIndex =
+    pinnedRowIndex ??
+    (virtualRows.some(({ index }) => index === focusedRowIndex)
+      ? focusedRowIndex
+      : null);
+  const anchorRow = anchorIndex === null ? undefined : rows[anchorIndex];
+  const rowSlots = getRowSlots({
+    windowLength: virtualRows.length - (pinnedRowIndex === null ? 0 : 1),
+    anchorIndex,
+    anchorKey: anchorRow && mountedRowKeysRef.current.get(anchorRow.id),
     viewportHeight: rowVirtualizer.scrollRect?.height ?? 0,
     rowSize,
     overscan: rowVirtualizer.options.overscan,
@@ -743,53 +752,29 @@ function getRowWindowSize({
 }
 
 // Reused keys keep rows mounted through scroll jumps, the focused one included.
-function getRowSlots(
-  items: VirtualItem[],
-  {
-    focusedRowIndex,
-    focusedRowKey,
-    ...windowOptions
-  }: { focusedRowIndex: number; focusedRowKey?: number } & Omit<
-    Parameters<typeof getRowWindowSize>[0],
-    "fallbackVisibleCount"
-  >,
-): RowSlots {
-  const first = items[0];
-  const second = items[1];
-  const last = items.at(-1);
-  let pinnedIndex: number | null = null;
-  if (first && second && last) {
-    if (last.index - first.index + 1 !== items.length) {
-      pinnedIndex = second.index - first.index > 1 ? first.index : last.index;
-    } else if (
-      (focusedRowIndex === first.index || focusedRowIndex === last.index) &&
-      items.length >
-        getRowWindowSize({
-          ...windowOptions,
-          fallbackVisibleCount: items.length,
-        })
-    ) {
-      pinnedIndex = focusedRowIndex;
-    }
-  }
-  const windowLength = Math.max(
-    pinnedIndex === null ? items.length : items.length - 1,
-    1,
-  );
+function getRowSlots({
+  windowLength: rowCount,
+  anchorIndex,
+  anchorKey,
+  ...windowOptions
+}: {
+  windowLength: number;
+  anchorIndex: number | null;
+  anchorKey?: number;
+} & Omit<
+  Parameters<typeof getRowWindowSize>[0],
+  "fallbackVisibleCount"
+>): RowSlots {
+  const windowLength = Math.max(rowCount, 1);
   const spareKey = Math.max(
     windowLength,
     getRowWindowSize({ ...windowOptions, fallbackVisibleCount: windowLength }),
   );
-  const isFocusedRowMounted =
-    focusedRowIndex !== -1 &&
-    items.some((item) => item.index === focusedRowIndex);
-  const anchorIndex =
-    pinnedIndex ?? (isFocusedRowMounted ? focusedRowIndex : null);
   return {
     windowLength,
     spareKey,
     anchorIndex,
-    anchorKey: focusedRowKey ?? (anchorIndex ?? 0) % spareKey,
+    anchorKey: anchorKey ?? (anchorIndex ?? 0) % spareKey,
   };
 }
 

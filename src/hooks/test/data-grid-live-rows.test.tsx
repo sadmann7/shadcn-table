@@ -232,6 +232,35 @@ describe.each([
     },
   );
 
+  it.each([
+    ["77", "85"],
+    ["76", "85"],
+    ["50", "85"],
+  ])(
+    "keeps the text being typed as focus moves from row %s to row %s",
+    async (focusedRowId, editedRowId) => {
+      const grid = renderGrid();
+      act(() => grid.table.setFocusedCell(focusedRowId, "name"));
+      for (let top = 3006; top <= 3222; top += 36) grid.scrollTo(top);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+      const editor = grid.type(editedRowId, "typed");
+      let elements = grid.getRowElements();
+
+      for (const top of [3220, 3142]) {
+        grid.scrollTo(top);
+        const nextElements = grid.getRowElements();
+        const remountedRows = [...nextElements].filter(
+          ([rowId, element]) => (elements.get(rowId) ?? element) !== element,
+        );
+        expect(remountedRows.length).toBeLessThanOrEqual(1);
+        elements = nextElements;
+      }
+
+      expect(screen.getByRole("textbox")).toBe(editor);
+      expect(editor.textContent).toBe("typed");
+    },
+  );
+
   it("keeps the text being typed when the grid gets a little shorter", () => {
     const observers = new Set<() => void>();
     vi.stubGlobal(
