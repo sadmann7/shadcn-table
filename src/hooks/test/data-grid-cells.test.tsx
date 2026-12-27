@@ -1100,9 +1100,12 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
         type: "application/pdf",
         url: "https://cdn.test",
       };
-      const upload = Promise.withResolvers<FileCellData[]>();
+      let finishUpload: (files: FileCellData[]) => void = () => {};
+      const upload = new Promise<FileCellData[]>((resolve) => {
+        finishUpload = resolve;
+      });
       const grid = renderDataGrid({
-        uploadFiles: () => upload.promise,
+        uploadFiles: () => upload,
         columns: columns.map((column) =>
           column.id === "name"
             ? {
@@ -1132,7 +1135,7 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
         ),
       );
       await act(async () =>
-        upload.resolve([{ ...file, id: "new", name: "new.pdf" }]),
+        finishUpload([{ ...file, id: "new", name: "new.pdf" }]),
       );
 
       expect(grid.getValue("1", "media")).toEqual([
