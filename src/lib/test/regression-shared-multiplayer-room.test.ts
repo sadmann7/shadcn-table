@@ -88,6 +88,35 @@ describe("SkaterRoom", () => {
       { type: "rows-add", rows: [seeds[3]], userId: "user-1" },
     ]);
   });
+
+  it.each(["toString", "constructor", "__proto__", "missing"])(
+    "rejects an update to the unknown column %s",
+    (columnId) => {
+      const seeds = createSeedRows();
+      const room = new SkaterRoom();
+      room.rows = structuredClone(seeds);
+      const replies: ServerMessage[] = [];
+
+      room.onMessage(
+        createSender(replies),
+        JSON.stringify({
+          type: "cells-update",
+          mutationId: "mutation-1",
+          updates: [{ rowId: seeds[0]?.id, columnId, value: "changed" }],
+        }),
+      );
+
+      expect(replies).toEqual([
+        {
+          type: "reject",
+          mutationId: "mutation-1",
+          reason: `Unknown column ${columnId}`,
+        },
+      ]);
+      expect(room.rows).toEqual(seeds);
+      expect(room.broadcasts).toEqual([]);
+    },
+  );
 });
 
 function createSender(replies: ServerMessage[]): Sender {
