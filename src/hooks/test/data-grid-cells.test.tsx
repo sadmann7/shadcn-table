@@ -1608,6 +1608,22 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
       },
     );
 
+    it("ignores the end of the double click that opened the editor", () => {
+      const { getCell, focus, table } = renderDataGrid({
+        columns: sponsorColumns,
+      });
+
+      focus("1", "sponsor");
+      press(getCell("1", "sponsor"), "Enter");
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      fireEvent.click(cancel, { detail: 2 });
+      expect(table.getEditingCell()?.columnId).toBe("sponsor");
+
+      fireEvent.click(getSponsorInput("name"), { detail: 1 });
+      fireEvent.click(cancel, { detail: 2 });
+      expect(table.getEditingCell()).toBeNull();
+    });
+
     it("discards the draft on Escape and refocuses the cell", () => {
       const onDataChange = vi.fn();
       const { getCell, getValue, focus, table } = renderDataGrid({

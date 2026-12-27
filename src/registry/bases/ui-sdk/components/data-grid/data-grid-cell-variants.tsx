@@ -1694,6 +1694,20 @@ function CellEditorPopover<TData extends RowData>({
     [onKeyDown],
   );
 
+  const clickedEditorRef = React.useRef<HTMLElement | null>(null);
+  // The double click that opened an editor can end on it when it covers its cell.
+  const onEditorClickCapture = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.detail < 2) {
+        clickedEditorRef.current = event.currentTarget;
+      } else if (clickedEditorRef.current !== event.currentTarget) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    [],
+  );
+
   return (
     <Popover open={open} onOpenChange={onPopoverOpenChange}>
       {editorLayer &&
@@ -1711,6 +1725,7 @@ function CellEditorPopover<TData extends RowData>({
             )}
             finalFocus={onFinalFocus}
             onKeyDown={onEditorKeyDown}
+            onClickCapture={onEditorClickCapture}
             {...props}
           />,
           editorLayer,
