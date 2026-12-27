@@ -280,22 +280,12 @@ function DataGridViewport<TData extends RowData>({
         count,
         fallbackVisibleCount: endIndex - startIndex + 1,
       });
-      let start = clamp(startIndex - before, 0, count - total);
+      const start = clamp(startIndex - before, 0, count - total);
       const focusedRowId = table.getFocusedCell()?.row.id;
       const focusedRowIndex =
         focusedRowId === undefined
           ? -1
           : getRowDisplayIndex(table, focusedRowId);
-      // Row keys assume a contiguous window, so an adjacent focused row shifts it.
-      if (
-        focusedRowIndex !== -1 &&
-        focusedRowIndex === start - 1 &&
-        endIndex < start + total - 1
-      ) {
-        start--;
-      } else if (focusedRowIndex === start + total && startIndex > start) {
-        start++;
-      }
       const indexes: number[] = [];
       if (focusedRowIndex !== -1 && focusedRowIndex < start) {
         indexes.push(focusedRowIndex);
@@ -767,12 +757,17 @@ function getRowSlots(
   const first = items[0];
   const second = items[1];
   const last = items.at(-1);
-  const pinnedIndex =
-    first && second && last && last.index - first.index + 1 !== items.length
-      ? second.index - first.index > 1
-        ? first.index
-        : last.index
-      : null;
+  let pinnedIndex: number | null = null;
+  if (first && second && last) {
+    if (last.index - first.index + 1 !== items.length) {
+      pinnedIndex = second.index - first.index > 1 ? first.index : last.index;
+    } else if (
+      items.length >
+      getRowWindowSize({ ...windowOptions, fallbackVisibleCount: items.length })
+    ) {
+      pinnedIndex = focusedRowIndex === first.index ? first.index : last.index;
+    }
+  }
   const windowLength = Math.max(
     pinnedIndex === null ? items.length : items.length - 1,
     1,

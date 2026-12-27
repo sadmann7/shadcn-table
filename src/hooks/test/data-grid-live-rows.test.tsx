@@ -131,12 +131,14 @@ describe.each([
           .rowId,
       getMountedRowCount: () =>
         container.querySelectorAll('[data-slot="data-grid-row"]').length,
-      getMountedRowIds: () =>
-        Array.from(
-          container.querySelectorAll<HTMLElement>(
-            '[data-slot="data-grid-cell"][data-column-id="name"]',
+      getRowElements: () =>
+        new Map(
+          Array.from(
+            container.querySelectorAll<HTMLElement>(
+              '[data-slot="data-grid-cell"][data-column-id="name"]',
+            ),
+            (cell) => [cell.dataset.rowId, cell],
           ),
-          (cell) => cell.dataset.rowId,
         ),
       scrollTo: (top: number) => {
         const dataGrid = screen.getByRole("grid");
@@ -195,15 +197,39 @@ describe.each([
     for (const { id } of skaters) {
       act(() => grid.table.setFocusedCell(id, "name"));
       grid.scrollTo(3600 - 360);
-      expect(grid.getMountedRowIds()).toEqual(
+      expect([...grid.getRowElements().keys()]).toEqual(
         expect.arrayContaining([id, "100"]),
       );
       grid.scrollTo(0);
-      expect(grid.getMountedRowIds()).toEqual(
+      expect([...grid.getRowElements().keys()]).toEqual(
         expect.arrayContaining(["1", id]),
       );
     }
   });
+
+  it.each([
+    ["77", 90, 1],
+    ["24", 10, -1],
+  ])(
+    "keeps every row's element as row %s scrolls next to the last window",
+    (focusedRowId, firstRow, step) => {
+      const grid = renderGrid();
+      act(() => grid.table.setFocusedCell(focusedRowId, "name"));
+      for (let index = 5; index > 0; index--) {
+        grid.scrollTo((firstRow - step * index) * 36);
+      }
+      let elements = grid.getRowElements();
+
+      for (let index = 0; index <= 10; index++) {
+        grid.scrollTo((firstRow + step * Math.min(index, 10 - index)) * 36);
+        const nextElements = grid.getRowElements();
+        for (const [rowId, element] of nextElements) {
+          expect(elements.get(rowId) ?? element).toBe(element);
+        }
+        elements = nextElements;
+      }
+    },
+  );
 
   it("moves on to the next row when the edited row is removed", () => {
     const grid = renderGrid();
