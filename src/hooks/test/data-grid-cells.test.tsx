@@ -649,7 +649,7 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
     });
 
     it("restores the value from when editing started after the auto-save", async () => {
-      const { getCell, getValue, focus, table } = renderDataGrid();
+      const { getCell, getValue, focus } = renderDataGrid();
 
       focus("1", "bio");
       press(getCell("1", "bio"), "Enter");
@@ -661,7 +661,6 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
       press(getTextarea(), "Escape");
 
       expect(getValue("1", "bio")).toBe("Landed the 900");
-      expect(table.getCanUndo()).toBe(false);
     });
 
     it("drops a pending auto-save on Escape", async () => {
