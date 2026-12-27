@@ -67,6 +67,7 @@ describe.each([
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function renderGrid({ hasRowIds = true } = {}) {
@@ -131,6 +132,22 @@ describe.each([
           .rowId,
       getMountedRowCount: () =>
         container.querySelectorAll('[data-slot="data-grid-row"]').length,
+      getRowElements: () =>
+        new Map(
+          Array.from(
+            container.querySelectorAll<HTMLElement>(
+              '[data-slot="data-grid-cell"][data-column-id="name"]',
+            ),
+            (cell) => [cell.dataset.rowId, cell],
+          ),
+        ),
+      scrollTo: (top: number) => {
+        const dataGrid = screen.getByRole("grid");
+        act(() => {
+          dataGrid.scrollTop = top;
+          fireEvent.scroll(dataGrid);
+        });
+      },
     };
   }
 
@@ -173,6 +190,106 @@ describe.each([
     }
 
     expect(grid.getMountedRowCount()).toBe(rowCount);
+  });
+
+  it("keeps the first and last rows mounted at each end of the scroll", () => {
+    const grid = renderGrid();
+
+    for (const { id } of skaters) {
+      act(() => grid.table.setFocusedCell(id, "name"));
+      grid.scrollTo(3600 - 360);
+      expect([...grid.getRowElements().keys()]).toEqual(
+        expect.arrayContaining([id, "100"]),
+      );
+      grid.scrollTo(0);
+      expect([...grid.getRowElements().keys()]).toEqual(
+        expect.arrayContaining(["1", id]),
+      );
+    }
+  });
+
+  it.each([
+    ["77", 90, 1],
+    ["24", 10, -1],
+  ])(
+    "keeps every row's element as row %s scrolls next to the last window",
+    (focusedRowId, firstRow, step) => {
+      const grid = renderGrid();
+      act(() => grid.table.setFocusedCell(focusedRowId, "name"));
+      for (let index = 5; index > 0; index--) {
+        grid.scrollTo((firstRow - step * index) * 36);
+      }
+      let elements = grid.getRowElements();
+
+      for (let index = 0; index <= 10; index++) {
+        grid.scrollTo((firstRow + step * Math.min(index, 10 - index)) * 36);
+        const nextElements = grid.getRowElements();
+        for (const [rowId, element] of nextElements) {
+          expect(elements.get(rowId) ?? element).toBe(element);
+        }
+        elements = nextElements;
+      }
+    },
+  );
+
+  it.each([
+    ["77", "85"],
+    ["76", "85"],
+    ["50", "85"],
+  ])(
+    "keeps the text being typed as focus moves from row %s to row %s",
+    async (focusedRowId, editedRowId) => {
+      const grid = renderGrid();
+      act(() => grid.table.setFocusedCell(focusedRowId, "name"));
+      for (let top = 3006; top <= 3222; top += 36) grid.scrollTo(top);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+      const editor = grid.type(editedRowId, "typed");
+      let elements = grid.getRowElements();
+
+      for (const top of [3220, 3142]) {
+        grid.scrollTo(top);
+        const nextElements = grid.getRowElements();
+        const remountedRows = [...nextElements].filter(
+          ([rowId, element]) => (elements.get(rowId) ?? element) !== element,
+        );
+        expect(remountedRows.length).toBeLessThanOrEqual(1);
+        elements = nextElements;
+      }
+
+      expect(screen.getByRole("textbox")).toBe(editor);
+      expect(editor.textContent).toBe("typed");
+    },
+  );
+
+  it("keeps the text being typed when the grid gets a little shorter", () => {
+    const observers = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      vi.fn(function (callback: (entries: unknown[]) => void) {
+        const notify = () => callback([]);
+        return {
+          observe: () => observers.add(notify),
+          unobserve: () => {},
+          disconnect: () => observers.delete(notify),
+        };
+      }),
+    );
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(361);
+    const grid = renderGrid();
+    for (let top = 1386; top <= 1458; top += 36) grid.scrollTo(top);
+    const editor = grid.type("45", "typed");
+    const elements = grid.getRowElements();
+
+    height.mockReturnValue(360);
+    act(() => {
+      for (const notify of observers) notify();
+    });
+
+    expect(screen.getByRole("textbox")).toBe(editor);
+    expect(editor.textContent).toBe("typed");
+    expect(grid.getRowElements()).toEqual(elements);
   });
 
   it("moves on to the next row when the edited row is removed", () => {
@@ -305,10 +422,7 @@ describe.each([
     const grid = renderGrid();
     grid.focus("3");
     const dataGrid = screen.getByRole("grid");
-    act(() => {
-      dataGrid.scrollTop = 2000;
-      fireEvent.scroll(dataGrid);
-    });
+    grid.scrollTo(2000);
 
     grid.setData((data) => data.filter(({ id }) => id !== "3"));
 
