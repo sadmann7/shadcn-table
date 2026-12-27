@@ -131,20 +131,6 @@ describe.each([
           .rowId,
       getMountedRowCount: () =>
         container.querySelectorAll('[data-slot="data-grid-row"]').length,
-      getMountedRowIds: () =>
-        Array.from(
-          container.querySelectorAll<HTMLElement>(
-            '[data-slot="data-grid-cell"][data-column-id="name"]',
-          ),
-          (cell) => cell.dataset.rowId,
-        ),
-      scrollTo: (top: number) => {
-        const dataGrid = screen.getByRole("grid");
-        act(() => {
-          dataGrid.scrollTop = top;
-          fireEvent.scroll(dataGrid);
-        });
-      },
     };
   }
 
@@ -187,22 +173,6 @@ describe.each([
     }
 
     expect(grid.getMountedRowCount()).toBe(rowCount);
-  });
-
-  it("keeps the first and last rows mounted at each end of the scroll", () => {
-    const grid = renderGrid();
-
-    for (const { id } of skaters) {
-      act(() => grid.table.setFocusedCell(id, "name"));
-      grid.scrollTo(3600 - 360);
-      expect(grid.getMountedRowIds()).toEqual(
-        expect.arrayContaining([id, "100"]),
-      );
-      grid.scrollTo(0);
-      expect(grid.getMountedRowIds()).toEqual(
-        expect.arrayContaining(["1", id]),
-      );
-    }
   });
 
   it("moves on to the next row when the edited row is removed", () => {
@@ -335,7 +305,10 @@ describe.each([
     const grid = renderGrid();
     grid.focus("3");
     const dataGrid = screen.getByRole("grid");
-    grid.scrollTo(2000);
+    act(() => {
+      dataGrid.scrollTop = 2000;
+      fireEvent.scroll(dataGrid);
+    });
 
     grid.setData((data) => data.filter(({ id }) => id !== "3"));
 

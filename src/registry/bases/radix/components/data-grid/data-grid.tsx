@@ -287,15 +287,8 @@ function DataGridViewport<TData extends RowData>({
           ? -1
           : getRowDisplayIndex(table, focusedRowId);
       // Row keys assume a contiguous window, so an adjacent focused row shifts it.
-      if (
-        focusedRowIndex !== -1 &&
-        focusedRowIndex === start - 1 &&
-        endIndex < start + total - 1
-      ) {
-        start--;
-      } else if (focusedRowIndex === start + total && startIndex > start) {
-        start++;
-      }
+      if (focusedRowIndex !== -1 && focusedRowIndex === start - 1) start--;
+      else if (focusedRowIndex === start + total) start++;
       const indexes: number[] = [];
       if (focusedRowIndex !== -1 && focusedRowIndex < start) {
         indexes.push(focusedRowIndex);
