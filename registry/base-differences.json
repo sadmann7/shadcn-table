@@ -144,7 +144,7 @@
   "ui-sdk": {
     "components/data-grid/data-grid-actions-column.tsx": "4a1b3e64fcbc",
     "components/data-grid/data-grid-cell-preview.tsx": "identical",
-    "components/data-grid/data-grid-cell-variants.tsx": "c1fed4483164",
+    "components/data-grid/data-grid-cell-variants.tsx": "880ff5ecd7db",
     "components/data-grid/data-grid-cell.tsx": "identical",
     "components/data-grid/data-grid-column-header.tsx": "85d0c6302971",
     "components/data-grid/data-grid-context-menu.tsx": "8cfa3ef79dba",

@@ -175,14 +175,16 @@ export function LongTextCell<TData extends RowData>(
   }, [cell, readOnly, debouncedSave, clearDraft]);
 
   const onOpenChange = React.useCallback(
-    (open: boolean) => {
+    (open: boolean, reason: PopoverOpenChangeReason) => {
       if (open && !readOnly) {
         cell.startEditing();
+      } else if (reason === "escape-key") {
+        onCancel();
       } else {
         onSave();
       }
     },
-    [cell, readOnly, onSave],
+    [cell, readOnly, onSave, onCancel],
   );
 
   const getInitialFocus = React.useCallback(() => {

@@ -45,6 +45,7 @@ const data: Skater[] = [
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe.each([
@@ -169,6 +170,27 @@ describe.each([
     expect(getWidth("City")).toBe("100");
   });
 
+  it("reports the width a stretched column has on screen", () => {
+    const notifyResize = stubResizeObserver();
+    const grid = renderGrid();
+    const header = getResizer("Name").closest("[role=columnheader]");
+    if (!header) throw new Error("Missing the Name header");
+
+    const offsetWidth = vi.spyOn(header as HTMLElement, "offsetWidth", "get");
+    offsetWidth.mockReturnValue(347);
+    notifyResize(header);
+    expect(getWidth("Name")).toBe("347");
+    expect(getResizer("Name").getAttribute("aria-valuemax")).toBe("347");
+
+    offsetWidth.mockReturnValue(200);
+    notifyResize(header);
+    expect(getWidth("Name")).toBe("200");
+    expect(getResizer("Name").getAttribute("aria-valuemax")).toBe("220");
+
+    act(() => grid.getTable().setColumnSizing({ name: 210 }));
+    expect(getWidth("Name")).toBe("210");
+  });
+
   it("reports a changed width limit", () => {
     const grid = renderGrid();
     expect(getResizer("Name").getAttribute("aria-valuemax")).toBe("220");
@@ -203,6 +225,25 @@ function getColumns(maxSize: number): ColumnDef<DataGridFeatures, Skater>[] {
       ],
     },
   ];
+}
+
+function stubResizeObserver() {
+  const callbacks = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      callback: () => void;
+      constructor(callback: () => void) {
+        this.callback = callback;
+      }
+      observe(element: Element) {
+        callbacks.set(element, this.callback);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return (element: Element) => act(() => callbacks.get(element)?.());
 }
 
 function getResizer(label: string) {
