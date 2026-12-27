@@ -1942,7 +1942,7 @@ function useCellEditorPosition(
     const position = () => {
       const origin = editor.offsetParent?.getBoundingClientRect();
       if (!origin) return;
-      const { side, alignOffset, maxWidth } = placement;
+      const { side, sideOffset, alignOffset, maxWidth } = placement;
       const rect = anchor.getBoundingClientRect();
       const cell = new DOMRect(
         rect.left + anchor.clientLeft,
@@ -1955,8 +1955,10 @@ function useCellEditorPosition(
         side === "bottom"
           ? overlap
             ? cell.top
-            : cell.bottom
-          : (overlap ? cell.bottom : cell.top) - editor.offsetHeight;
+            : cell.bottom + sideOffset
+          : (overlap ? cell.bottom : cell.top) -
+            sideOffset -
+            editor.offsetHeight;
       const left = isRtl
         ? cell.right - alignOffset - editor.offsetWidth
         : cell.left + alignOffset;

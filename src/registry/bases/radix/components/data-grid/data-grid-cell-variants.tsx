@@ -1680,7 +1680,7 @@ function CellEditorPopover<TData extends RowData>({
           data-grid-cell-editor=""
           side={placement.side}
           align="start"
-          sideOffset={overlap ? getOverlapOffset(cell) : 0}
+          sideOffset={overlap ? getOverlapOffset(cell) : placement.sideOffset}
           alignOffset={placement.alignOffset}
           avoidCollisions={false}
           style={{ maxWidth: placement.maxWidth }}

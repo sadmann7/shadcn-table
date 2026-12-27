@@ -310,6 +310,27 @@ describe("getCellEditorPlacement", () => {
     },
   );
 
+  it.each([
+    { editorHeight: 200, side: "bottom", sideOffset: 0 },
+    { editorHeight: 230, side: "bottom", sideOffset: -14 },
+    { editorHeight: 500, side: "bottom", sideOffset: -184 },
+    { cellTop: 186, editorHeight: 200, side: "top", sideOffset: -14 },
+  ])(
+    "an editor $editorHeight tall moves by $sideOffset to stay inside the grid",
+    ({ cellTop = 148, editorHeight, side, sideOffset }) => {
+      const anchor = createCell({ left: 0, width: 200 });
+      anchor.getBoundingClientRect = () => new DOMRect(0, cellTop, 200, 36);
+      const grid = createGrid(400, [anchor]);
+      const editor = document.createElement("div");
+      Object.defineProperty(editor, "offsetHeight", { value: editorHeight });
+
+      expect(
+        getCellEditorPlacement({ anchor, editor, overlap: false }),
+      ).toMatchObject({ side, sideOffset });
+      grid.remove();
+    },
+  );
+
   it.each([false, true])(
     "an editor over the pins keeps its place on its cell after a scroll (rtl: %s)",
     (isRtl) => {

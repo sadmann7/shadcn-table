@@ -1686,7 +1686,7 @@ function CellEditorPopover<TData extends RowData>({
         <PopoverPrimitive.Positioner
           side={placement.side}
           align="start"
-          sideOffset={overlap ? getOverlapOffset : 0}
+          sideOffset={overlap ? getOverlapOffset : placement.sideOffset}
           alignOffset={placement.alignOffset}
           collisionAvoidance={CELL_EDITOR_COLLISION_AVOIDANCE}
           className="isolate z-50"
