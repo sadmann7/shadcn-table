@@ -174,6 +174,7 @@ function DataGridRowContent<TData extends RowData>({
   style,
   ...props
 }: DataGridRowContentProps<TData>) {
+  "use no memo";
   const {
     stretchColumns,
     adjustLayout,

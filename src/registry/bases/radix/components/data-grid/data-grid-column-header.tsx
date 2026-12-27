@@ -398,12 +398,16 @@ function DataGridColumnResizerImpl<TData extends RowData, TValue>({
   isNextColumnPinned,
 }: DataGridColumnResizerProps<TData, TValue>) {
   const defaultColumnDef = table.getDefaultColumnDef();
-  const minSize =
-    header.column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-  const maxSize =
-    header.column.columnDef.maxSize ??
-    defaultColumnDef.maxSize ??
-    Number.POSITIVE_INFINITY;
+  let minSize = 0;
+  let maxSize = 0;
+  for (const { column, subHeaders } of header.getLeafHeaders()) {
+    if (subHeaders.length > 0) continue;
+    minSize += column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
+    maxSize +=
+      column.columnDef.maxSize ??
+      defaultColumnDef.maxSize ??
+      Number.POSITIVE_INFINITY;
+  }
 
   const onPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -457,7 +461,7 @@ function DataGridColumnResizerImpl<TData extends RowData, TValue>({
   return (
     <Subscribe
       source={table.atoms.columnSizing}
-      selector={() => header.column.getSize()}
+      selector={() => header.getSize()}
     >
       {(size) => (
         <div
