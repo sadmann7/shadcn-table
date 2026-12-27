@@ -409,6 +409,24 @@ function DataGridColumnResizerImpl<TData extends RowData, TValue>({
       Number.POSITIVE_INFINITY;
   }
 
+  const [stretchedSize, setStretchedSize] = React.useState<number | null>(null);
+
+  const resizerRef = React.useCallback(
+    (element: HTMLDivElement | null) => {
+      const headerElement = element?.closest<HTMLElement>(
+        '[role="columnheader"]',
+      );
+      if (!headerElement) return;
+      const observer = new ResizeObserver(() => {
+        const size = headerElement.offsetWidth;
+        setStretchedSize(size === Math.round(header.getSize()) ? null : size);
+      });
+      observer.observe(headerElement);
+      return () => observer.disconnect();
+    },
+    [header],
+  );
+
   const onPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -465,12 +483,17 @@ function DataGridColumnResizerImpl<TData extends RowData, TValue>({
     >
       {(size) => (
         <div
+          ref={resizerRef}
           role="separator"
           aria-orientation="vertical"
           aria-label={`Resize ${label} column`}
-          aria-valuenow={size}
+          aria-valuenow={stretchedSize ?? size}
           aria-valuemin={minSize}
-          aria-valuemax={Number.isFinite(maxSize) ? maxSize : undefined}
+          aria-valuemax={
+            Number.isFinite(maxSize)
+              ? Math.max(maxSize, stretchedSize ?? size)
+              : undefined
+          }
           tabIndex={-1}
           className={cn(
             "absolute top-0 h-full w-0.5 cursor-ew-resize touch-none bg-border transition-opacity select-none after:absolute after:inset-y-0 after:content-[''] hover:bg-muted-foreground focus:bg-muted-foreground focus:outline-none",
