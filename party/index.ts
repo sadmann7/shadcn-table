@@ -179,7 +179,7 @@ export class SkaterRoom extends Server<Env> {
       if (!row) return "The row was deleted";
       if (
         update.columnId === "id" ||
-        !(update.columnId in skaterSchema.shape)
+        !Object.hasOwn(skaterSchema.shape, update.columnId)
       ) {
         return `Unknown column ${update.columnId}`;
       }
