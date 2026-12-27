@@ -261,6 +261,26 @@ describe.each([
     },
   );
 
+  it("opens an editor after a scroll away from the focused row", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.dataset.pinned ? 100 : 800, 36);
+      },
+    );
+    const grid = renderGrid();
+    act(() => grid.table.getColumn("name")?.pin("start"));
+    act(() => grid.table.setFocusedCell("1", "rank"));
+    grid.scrollTo(1800);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    act(() => grid.table.setFocusedCell("55", "rank"));
+
+    grid.edit("55", "rank");
+
+    fireEvent.click(screen.getByText("Pick"));
+    expect(grid.table.getEditingCell()?.rowId).toBe("55");
+  });
+
   it("keeps the text being typed when the grid gets a little shorter", () => {
     const observers = new Set<() => void>();
     vi.stubGlobal(
