@@ -2,7 +2,7 @@
   "base": {
     "components/data-grid/data-grid-actions-column.tsx": "65e56396154c",
     "components/data-grid/data-grid-cell-preview.tsx": "identical",
-    "components/data-grid/data-grid-cell-variants.tsx": "2a7475589f35",
+    "components/data-grid/data-grid-cell-variants.tsx": "1a03728547ee",
     "components/data-grid/data-grid-cell.tsx": "identical",
     "components/data-grid/data-grid-column-header.tsx": "1c775aa1e3c2",
     "components/data-grid/data-grid-context-menu.tsx": "9a692ff1e8b8",

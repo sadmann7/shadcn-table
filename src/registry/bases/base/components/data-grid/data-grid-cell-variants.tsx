@@ -1587,7 +1587,12 @@ export function EditorCell<TData extends RowData>({
   );
 
   const onInitialFocus = React.useCallback(() => {
-    editorRef.current?.querySelector("input")?.select();
+    const editor = editorRef.current;
+    if (editor && !contains(editor, activeElement(ownerDocument(editor)))) {
+      editor
+        .querySelector<HTMLInputElement>("input:not([type=hidden])")
+        ?.select();
+    }
     return true;
   }, []);
 

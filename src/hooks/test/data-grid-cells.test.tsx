@@ -1577,6 +1577,36 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
       ]);
     });
 
+    it.skipIf(base.name === "ui-sdk")(
+      "keeps the caret after the typed character in a self-focusing editor",
+      async () => {
+        function FocusedEditor({ value, pendingChar }: CellEditorProps) {
+          return (
+            <input
+              aria-label="Sponsor name"
+              autoFocus
+              defaultValue={pendingChar ?? String(value)}
+            />
+          );
+        }
+        const { getCell, focus } = renderDataGrid({
+          columns: sponsorColumns.map((column) =>
+            column.id === "sponsor"
+              ? { ...column, meta: { ...column.meta, editor: FocusedEditor } }
+              : column,
+          ),
+        });
+
+        focus("1", "sponsor");
+        press(getCell("1", "sponsor"), "k");
+        await waitFrames();
+
+        const input = getSponsorInput("name");
+        expect(document.activeElement).toBe(input);
+        expect(input.selectionStart).toBe(input.selectionEnd);
+      },
+    );
+
     it("discards the draft on Escape and refocuses the cell", () => {
       const onDataChange = vi.fn();
       const { getCell, getValue, focus, table } = renderDataGrid({
