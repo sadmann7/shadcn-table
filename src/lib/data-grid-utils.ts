@@ -1837,6 +1837,7 @@ const MIN_CELL_EDITOR_ROOM = 288;
 
 export interface CellEditorPlacement {
   side: "top" | "bottom";
+  sideOffset: number;
   alignOffset: number;
   maxWidth?: number;
   isBehindPinned: boolean;
@@ -1844,6 +1845,7 @@ export interface CellEditorPlacement {
 
 export const DEFAULT_CELL_EDITOR_PLACEMENT: CellEditorPlacement = {
   side: "bottom",
+  sideOffset: 0,
   alignOffset: 0,
   isBehindPinned: false,
 };
@@ -1854,6 +1856,7 @@ export function isSameCellEditorPlacement(
 ) {
   return (
     a.side === b.side &&
+    a.sideOffset === b.sideOffset &&
     a.alignOffset === b.alignOffset &&
     a.maxWidth === b.maxWidth
   );
@@ -1917,6 +1920,11 @@ export function getCellEditorPlacement({
     editor.offsetHeight <= roomBelow || roomBelow >= roomAbove
       ? "bottom"
       : "top";
+  const overflow =
+    side === "bottom"
+      ? Math.min(editor.offsetHeight - roomBelow, cell.bottom - top)
+      : editor.offsetHeight - roomAbove;
+  const sideOffset = overlap ? 0 : Math.min(-overflow, 0);
 
   const scrolledBy =
     isBehindPinned ||
@@ -1935,6 +1943,7 @@ export function getCellEditorPlacement({
 
   return {
     side,
+    sideOffset,
     alignOffset: shift === 0 ? 0 : -Math.round(shift),
     maxWidth: right - left,
     isBehindPinned,

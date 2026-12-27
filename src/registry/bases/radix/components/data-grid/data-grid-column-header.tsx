@@ -173,7 +173,12 @@ function DataGridColumnHeaderContent<TData extends RowData, TValue>({
             className="shrink-0 text-muted-foreground"
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={1} className="w-60">
+        <DropdownMenuContent
+          align="start"
+          sideOffset={1}
+          collisionPadding={8}
+          className="w-60"
+        >
           <DataGridColumnMenuItems column={column} labelRef={labelRef} />
         </DropdownMenuContent>
       </DropdownMenu>

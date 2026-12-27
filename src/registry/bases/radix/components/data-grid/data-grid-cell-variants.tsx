@@ -1667,6 +1667,20 @@ function CellEditorPopover<TData extends RowData>({
     [onOpenFocus],
   );
 
+  const clickedEditorRef = React.useRef<HTMLElement | null>(null);
+  // The double click that opened an editor can end on it when it covers its cell.
+  const onEditorClickCapture = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.detail < 2) {
+        clickedEditorRef.current = event.currentTarget;
+      } else if (clickedEditorRef.current !== event.currentTarget) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    [],
+  );
+
   return (
     <Popover open={open} onOpenChange={onEditorOpenChange}>
       <PopoverAnchor asChild>
@@ -1680,7 +1694,7 @@ function CellEditorPopover<TData extends RowData>({
           data-grid-cell-editor=""
           side={placement.side}
           align="start"
-          sideOffset={overlap ? getOverlapOffset(cell) : 0}
+          sideOffset={overlap ? getOverlapOffset(cell) : placement.sideOffset}
           alignOffset={placement.alignOffset}
           avoidCollisions={false}
           style={{ maxWidth: placement.maxWidth }}
@@ -1692,6 +1706,7 @@ function CellEditorPopover<TData extends RowData>({
           onOpenAutoFocus={onOpenFocus ? onOpenAutoFocus : undefined}
           onPointerDownOutside={onPointerDownOutside}
           onCloseAutoFocus={onCloseAutoFocus}
+          onClickCapture={onEditorClickCapture}
           {...props}
         />
       </PopoverPrimitive.Portal>
