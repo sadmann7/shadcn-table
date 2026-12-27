@@ -1555,6 +1555,7 @@ export function EditorCell<TData extends RowData>({
     enabled: isEditing,
   });
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const editorRef = React.useRef<HTMLDivElement>(null);
 
   const onValueChange = React.useCallback(
     (newValue: unknown) => {
@@ -1585,6 +1586,11 @@ export function EditorCell<TData extends RowData>({
     [cell, readOnly, onCancel],
   );
 
+  const onInitialFocus = React.useCallback(() => {
+    editorRef.current?.querySelector("input")?.select();
+    return true;
+  }, []);
+
   return (
     <DataGridCell<TData>
       {...props}
@@ -1601,14 +1607,17 @@ export function EditorCell<TData extends RowData>({
           className="min-w-(--anchor-width)"
           onOpenChange={onOpenChange}
           onKeyDown={onCellEditorKeyDown}
+          initialFocus={onInitialFocus}
         >
-          <Editor
-            value={draftValue}
-            pendingChar={isEditing ? getPendingChar(cell) : null}
-            onValueChange={onValueChange}
-            onCommit={onCommit}
-            onCancel={onCancel}
-          />
+          <div ref={editorRef} className="contents">
+            <Editor
+              value={draftValue}
+              pendingChar={isEditing ? getPendingChar(cell) : null}
+              onValueChange={onValueChange}
+              onCommit={onCommit}
+              onCancel={onCancel}
+            />
+          </div>
         </CellEditorPopover>
       ) : null}
       {children ?? (
@@ -1626,7 +1635,7 @@ const getOverlapOffset: PopoverPrimitive.Positioner.Props["sideOffset"] = ({
 
 interface CellEditorPopoverProps<TData extends RowData> extends Omit<
   PopoverPrimitive.Popup.Props,
-  "initialFocus" | "finalFocus"
+  "finalFocus"
 > {
   cell: DataGridCellProps<TData>["cell"];
   open: boolean;

@@ -1562,6 +1562,21 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
       );
     });
 
+    it("selects the first input's text when the editor opens", async () => {
+      const { getCell, focus } = renderDataGrid({ columns: sponsorColumns });
+
+      focus("1", "sponsor");
+      press(getCell("1", "sponsor"), "Enter");
+      await waitFrames();
+
+      const input = getSponsorInput("name");
+      expect(document.activeElement).toBe(input);
+      expect([input.selectionStart, input.selectionEnd]).toEqual([
+        0,
+        birdhouse.name.length,
+      ]);
+    });
+
     it("discards the draft on Escape and refocuses the cell", () => {
       const onDataChange = vi.fn();
       const { getCell, getValue, focus, table } = renderDataGrid({
