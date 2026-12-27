@@ -11,6 +11,7 @@ import {
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 import type { RowHeightValue } from "@/lib/data-grid-types";
 
+import { setLastUsedGrid } from "@/lib/data-grid-utils";
 import {
   Select,
   SelectContent,
@@ -117,6 +118,7 @@ export function DataGridRowHeightMenu<TData extends RowData>({
             <SelectTrigger
               aria-label="Row height"
               className="[&_svg:nth-child(2)]:hidden"
+              onFocus={() => setLastUsedGrid(table)}
             >
               <SelectValue placeholder="Row height">
                 <selectedRowHeight.icon />
