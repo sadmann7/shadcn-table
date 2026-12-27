@@ -117,6 +117,28 @@ describe("SkaterRoom", () => {
       expect(room.broadcasts).toEqual([]);
     },
   );
+
+  it("rejects a new row with an unknown column", () => {
+    const [seed, newRow] = createSeedRows();
+    const room = new SkaterRoom();
+    room.rows = [structuredClone(seed as RowPayload)];
+    const replies: ServerMessage[] = [];
+
+    room.onMessage(
+      createSender(replies),
+      JSON.stringify({
+        type: "rows-add",
+        mutationId: "mutation-1",
+        rows: [{ ...newRow, missing: "changed" }],
+      }),
+    );
+
+    expect(replies).toEqual([
+      { type: "reject", mutationId: "mutation-1", reason: "Invalid row" },
+    ]);
+    expect(room.rows).toEqual([seed]);
+    expect(room.broadcasts).toEqual([]);
+  });
 });
 
 function createSender(replies: ServerMessage[]): Sender {

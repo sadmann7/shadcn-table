@@ -243,7 +243,9 @@ export class SkaterRoom extends Server<Env> {
           this.ack(sender, msg.mutationId);
           break;
         }
-        if (newRows.some((row) => !skaterSchema.safeParse(row).success)) {
+        if (
+          newRows.some((row) => !skaterSchema.strict().safeParse(row).success)
+        ) {
           this.reject(sender, msg.mutationId, "Invalid row");
           break;
         }
