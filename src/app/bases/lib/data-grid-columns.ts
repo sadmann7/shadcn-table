@@ -8,6 +8,7 @@ import type { BasesGridLabels } from "./data-grid-fixtures";
 
 import {
   ContactEditor,
+  ContactSummary,
   formatContact,
 } from "../../data-grid/components/contact-editor";
 import {
@@ -138,7 +139,7 @@ export function getBasesDataGridColumns({
         id: "contact",
         header: "Emergency Contact",
         minSize: 240,
-        cell: ({ getValue }) => formatContact(getValue()),
+        cell: ({ getValue }) => ContactSummary({ contact: getValue() }),
         meta: {
           label: "Emergency Contact",
           editor: ContactEditor,
