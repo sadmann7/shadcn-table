@@ -156,6 +156,18 @@ describe("saveChanges", () => {
     ]);
   });
 
+  it("keeps a waiting edit over someone else's change it replaced", async () => {
+    const grid = renderGrid();
+    grid.edit("1", "Rodney");
+    grid.edit("1", "tall", "notes");
+    const theirs = [{ id: "1", name: "Rodney", notes: "theirs" }];
+    grid.setData(theirs);
+    await grid.resolve();
+    await grid.resolve();
+    grid.setData([...theirs]);
+    expect(grid.getTable().getRow("1").original.notes).toBe("tall");
+  });
+
   it("puts a refused cell back with its message and keeps the rest", async () => {
     const grid = renderGrid();
     act(() =>
