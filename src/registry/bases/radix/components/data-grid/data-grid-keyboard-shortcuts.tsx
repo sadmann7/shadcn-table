@@ -440,19 +440,19 @@ function DataGridKeyboardShortcutsImpl<TData extends RowData>({
         onOpenAutoFocus={onOpenAutoFocus}
         showCloseButton={false}
       >
-        <DialogClose className="absolute inset-e-6 top-6" asChild>
-          <Button variant="ghost" size="icon" className="size-6">
-            <IconPlaceholder
-              lucide="XIcon"
-              tabler="IconX"
-              hugeicons="Cancel01Icon"
-              phosphor="XIcon"
-              remixicon="RiCloseLine"
-            />
-          </Button>
-        </DialogClose>
-        <DialogHeader className="px-6">
+        <DialogHeader className="flex-row items-center justify-between px-6">
           <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon" className="-my-1 size-6">
+              <IconPlaceholder
+                lucide="XIcon"
+                tabler="IconX"
+                hugeicons="Cancel01Icon"
+                phosphor="XIcon"
+                remixicon="RiCloseLine"
+              />
+            </Button>
+          </DialogClose>
           <DialogDescription className="sr-only">
             Use these keyboard shortcuts to navigate and interact with the data
             grid more efficiently.
