@@ -1094,6 +1094,56 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
       ]);
     });
 
+    it("keeps files added while a filter hides the row during an upload", async () => {
+      const file = {
+        size: 1,
+        type: "application/pdf",
+        url: "https://cdn.test",
+      };
+      let finishUpload: (files: FileCellData[]) => void = () => {};
+      const upload = new Promise<FileCellData[]>((resolve) => {
+        finishUpload = resolve;
+      });
+      const grid = renderDataGrid({
+        uploadFiles: () => upload,
+        columns: columns.map((column) =>
+          column.id === "name"
+            ? {
+                ...column,
+                filterFn: (row, columnId, value) =>
+                  row.getValue(columnId) === value,
+              }
+            : column,
+        ),
+      });
+      fireEvent.drop(grid.getCell("1", "media"), {
+        dataTransfer: { files: [new File(["a"], "new.pdf")] },
+      });
+
+      act(() =>
+        grid.table.setColumnFilters([{ id: "name", value: "Rodney Mullen" }]),
+      );
+      expect(grid.table.getRowModel().rowsById["1"]).toBeUndefined();
+      grid.rerenderRows(
+        skaters.map((skater) =>
+          skater.id === "1"
+            ? {
+                ...skater,
+                media: [{ ...file, id: "other", name: "other.pdf" }],
+              }
+            : skater,
+        ),
+      );
+      await act(async () =>
+        finishUpload([{ ...file, id: "new", name: "new.pdf" }]),
+      );
+
+      expect(grid.getValue("1", "media")).toEqual([
+        expect.objectContaining({ id: "other" }),
+        expect.objectContaining({ id: "new" }),
+      ]);
+    });
+
     it("removes a deleted file", async () => {
       const media: FileCellData[] = [
         {

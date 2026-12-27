@@ -123,7 +123,10 @@ export function getCurrentCellValue<TData extends RowData>(
   cell: Cell<DataGridFeatures, TData>,
 ) {
   const { table, row, column } = cell;
-  const currentRow = table.getRowModel().rowsById[row.id] ?? row;
+  const currentRow =
+    table.getRowModel().rowsById[row.id] ??
+    table.getCoreRowModel().rowsById[row.id] ??
+    row;
   const value = currentRow.getValue(column.id);
   if (!Object.is(value, row.getValue(column.id))) outdatedCells.add(cell);
   return value;
