@@ -67,6 +67,7 @@ describe.each([
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function renderGrid({ hasRowIds = true } = {}) {
@@ -230,6 +231,37 @@ describe.each([
       }
     },
   );
+
+  it("keeps the text being typed when the grid gets a little shorter", () => {
+    const observers = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      vi.fn(function (callback: (entries: unknown[]) => void) {
+        const notify = () => callback([]);
+        return {
+          observe: () => observers.add(notify),
+          unobserve: () => {},
+          disconnect: () => observers.delete(notify),
+        };
+      }),
+    );
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(361);
+    const grid = renderGrid();
+    for (let top = 1386; top <= 1458; top += 36) grid.scrollTo(top);
+    const editor = grid.type("45", "typed");
+    const elements = grid.getRowElements();
+
+    height.mockReturnValue(360);
+    act(() => {
+      for (const notify of observers) notify();
+    });
+
+    expect(screen.getByRole("textbox")).toBe(editor);
+    expect(editor.textContent).toBe("typed");
+    expect(grid.getRowElements()).toEqual(elements);
+  });
 
   it("moves on to the next row when the edited row is removed", () => {
     const grid = renderGrid();

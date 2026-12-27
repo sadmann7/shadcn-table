@@ -762,10 +762,14 @@ function getRowSlots(
     if (last.index - first.index + 1 !== items.length) {
       pinnedIndex = second.index - first.index > 1 ? first.index : last.index;
     } else if (
+      (focusedRowIndex === first.index || focusedRowIndex === last.index) &&
       items.length >
-      getRowWindowSize({ ...windowOptions, fallbackVisibleCount: items.length })
+        getRowWindowSize({
+          ...windowOptions,
+          fallbackVisibleCount: items.length,
+        })
     ) {
-      pinnedIndex = focusedRowIndex === first.index ? first.index : last.index;
+      pinnedIndex = focusedRowIndex;
     }
   }
   const windowLength = Math.max(
