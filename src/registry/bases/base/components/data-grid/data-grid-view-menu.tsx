@@ -10,7 +10,7 @@ import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
-import { getColumnLabel } from "@/lib/data-grid-utils";
+import { getColumnLabel, setLastUsedGrid } from "@/lib/data-grid-utils";
 import { Button } from "@/registry/bases/base/ui/button";
 import { useDirection } from "@/registry/bases/base/ui/direction";
 import {
@@ -69,6 +69,7 @@ export function DataGridViewMenu<TData extends RowData>({
                 dir={dir}
                 variant="outline"
                 className="ms-auto"
+                onFocus={() => setLastUsedGrid(table)}
                 disabled={disabled}
               />
             }

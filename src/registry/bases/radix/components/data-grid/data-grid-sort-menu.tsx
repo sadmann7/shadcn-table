@@ -12,7 +12,11 @@ import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
-import { getColumnLabel, getIsGridShortcutTarget } from "@/lib/data-grid-utils";
+import {
+  getColumnLabel,
+  getIsGridShortcutTarget,
+  setLastUsedGrid,
+} from "@/lib/data-grid-utils";
 import { Badge } from "@/registry/bases/radix/ui/badge";
 import { Button } from "@/registry/bases/radix/ui/button";
 import { useDirection } from "@/registry/bases/radix/ui/direction";
@@ -148,7 +152,6 @@ function DataGridSortMenuContent<TData extends RowData>({
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (disabled) return;
-      if (!open && !getIsGridShortcutTarget(table, event.target)) return;
       if (
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLTextAreaElement ||
@@ -161,7 +164,8 @@ function DataGridSortMenuContent<TData extends RowData>({
       if (
         event.key.toLowerCase() === SORT_SHORTCUT_KEY &&
         (event.ctrlKey || event.metaKey) &&
-        event.shiftKey
+        event.shiftKey &&
+        (open || getIsGridShortcutTarget(table, event.target))
       ) {
         event.preventDefault();
         setOpen((prev) => !prev);
@@ -214,6 +218,7 @@ function DataGridSortMenuContent<TData extends RowData>({
           <Button
             dir={dir}
             variant="outline"
+            onFocus={() => setLastUsedGrid(table)}
             onKeyDown={onTriggerKeyDown}
             disabled={disabled}
           >
