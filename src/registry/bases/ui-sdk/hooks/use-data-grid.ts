@@ -1144,7 +1144,7 @@ function useDataGrid<TData extends RowData>({
   }, [getColumnIds, getNavigableColumnIds, getFirstVisibleRowIndex, focusCell]);
 
   const onColumnHeaderKeyDown = React.useCallback(
-    (event: KeyboardEvent, columnId: string) => {
+    (event: KeyboardEvent, columnId: string, headerId?: string) => {
       const { key, shiftKey, ctrlKey, metaKey, altKey } = event;
       const isHorizontalArrow = key === "ArrowLeft" || key === "ArrowRight";
       if (ctrlKey || metaKey || (altKey && (shiftKey || !isHorizontalArrow))) {
@@ -1155,7 +1155,9 @@ function useDataGrid<TData extends RowData>({
         getColumnHeaderTrigger(id),
       );
       const headerIndex = headerColumnIds.indexOf(columnId);
-      if (headerIndex === -1) return false;
+      const isGroupResize =
+        headerIndex === -1 && altKey && getColumnHeaderTrigger(columnId);
+      if (headerIndex === -1 && !isGroupResize) return false;
 
       const isRtl = dir === "rtl";
 
@@ -1166,18 +1168,27 @@ function useDataGrid<TData extends RowData>({
 
       function resizeColumnBy(delta: number) {
         const currentTable = tableRef.current;
-        const column = currentTable?.getColumn(columnId);
-        if (!currentTable || !column?.getCanResize()) return;
+        const header = currentTable
+          ?.getFlatHeaders()
+          .find((item) => item.id === headerId);
+        if (!currentTable || !header?.column.getCanResize()) return;
 
         const defaultColumnDef = currentTable.getDefaultColumnDef();
-        const minSize =
-          column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-        const maxSize =
-          column.columnDef.maxSize ??
-          defaultColumnDef.maxSize ??
-          Number.POSITIVE_INFINITY;
-        const size = clamp(column.getSize() + delta, minSize, maxSize);
-        currentTable.setColumnSizing((prev) => ({ ...prev, [columnId]: size }));
+        const headerSize = header.getSize();
+        const sizing: Record<string, number> = {};
+        for (const { column, subHeaders } of header.getLeafHeaders()) {
+          if (subHeaders.length > 0) continue;
+          const size = column.getSize();
+          const share = headerSize > 0 ? size / headerSize : 1;
+          sizing[column.id] = clamp(
+            Math.round((size + share * delta) * 100) / 100,
+            column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0,
+            column.columnDef.maxSize ??
+              defaultColumnDef.maxSize ??
+              Number.POSITIVE_INFINITY,
+          );
+        }
+        currentTable.setColumnSizing((prev) => ({ ...prev, ...sizing }));
       }
 
       switch (key) {
@@ -1306,7 +1317,14 @@ function useDataGrid<TData extends RowData>({
             )
           : null;
       const headerColumnId = headerCell?.dataset.columnId;
-      if (headerColumnId && onColumnHeaderKeyDown(event, headerColumnId)) {
+      if (
+        headerColumnId &&
+        onColumnHeaderKeyDown(
+          event,
+          headerColumnId,
+          headerCell.dataset.headerId,
+        )
+      ) {
         return;
       }
 
