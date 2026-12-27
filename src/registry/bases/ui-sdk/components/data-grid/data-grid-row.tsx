@@ -174,6 +174,8 @@ function DataGridRowContent<TData extends RowData>({
   style,
   ...props
 }: DataGridRowContentProps<TData>) {
+  // Cells read their widths from the table, which `columnSizing` changes invalidate.
+  "use no memo";
   const {
     stretchColumns,
     adjustLayout,
