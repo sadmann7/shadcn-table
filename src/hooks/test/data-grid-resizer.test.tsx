@@ -42,7 +42,10 @@ const data: Skater[] = [
   { id: "1", name: "Tony", trick: "Ollie", city: "San Diego" },
 ];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe.each([
   ["radix", RadixDataGrid, useRadixDataGrid, RadixTooltipProvider],
@@ -115,15 +118,24 @@ describe.each([
     expect(getWidth("Trick")).toBe("156");
     expect(getWidth("City")).toBe("104");
 
-    expect(getCellWidth("Ollie")).toBe("156px");
-    expect(getCellWidth("San Diego")).toBe("104px");
-
     pressInHeader("Details", "ArrowLeft");
     pressInHeader("Details", "ArrowLeft");
     expect(getWidth("Details")).toBe("240");
     expect(getWidth("Trick")).toBe("144");
     expect(getWidth("City")).toBe("96");
     expect(getWidth("Name")).toBe("200");
+  });
+
+  it("keeps cells as wide as the columns of a resized group", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+    renderGrid();
+    expect(getCellWidth("Ollie")).toBe("150px");
+
+    pressInHeader("Details", "ArrowRight");
+
+    expect(getCellWidth("Ollie")).toBe("156px");
+    expect(getCellWidth("San Diego")).toBe("104px");
   });
 
   it("stops a group at its columns' width limits", () => {
