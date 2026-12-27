@@ -2163,7 +2163,9 @@ function parseSponsor(text: string) {
 }
 
 function getSponsorInput(field: "name" | "phone") {
-  return screen.getByRole("textbox", { name: `Sponsor ${field}` });
+  return screen.getByRole<HTMLInputElement>("textbox", {
+    name: `Sponsor ${field}`,
+  });
 }
 
 async function pressOutside() {
