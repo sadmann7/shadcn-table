@@ -1696,7 +1696,6 @@ function getShortcutGrid(target: Element) {
   if (ownGrid) return ownGrid;
 
   const allGrids = Array.from(document.querySelectorAll(DATA_GRID_SELECTOR));
-  // Safari before 17.4 has no `checkVisibility`.
   const shownGrids = allGrids.filter(
     (grid) => grid.checkVisibility?.() ?? true,
   );
