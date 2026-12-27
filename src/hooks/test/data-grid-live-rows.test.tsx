@@ -225,14 +225,27 @@ describe.each([
       configurable: true,
       get: () => document.body,
     });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.matches("[data-grid-cell-editor]") ? 100 : 360;
+      },
+    );
     const grid = renderGrid();
+    const header = document.querySelector("[data-slot=data-grid-header]");
+    if (!header) throw new Error("Missing the grid's header");
+    header.getBoundingClientRect = () => new DOMRect(0, 0, 800, 36);
     grid.edit("1", "rank");
     const editor = document.querySelector<HTMLElement>(
       "[data-grid-cell-editor]",
     );
+    const getRowTop = () =>
+      document.querySelector('[data-row-id="1"]')?.getBoundingClientRect().top;
     const getSide = () =>
       editor?.dataset.side ??
-      (Number.parseFloat(editor?.style.top ?? "") < 0 ? "top" : "bottom");
+      (Number.parseFloat(editor?.style.top ?? "") < Number(getRowTop())
+        ? "top"
+        : "bottom");
     await waitFor(() => expect(getSide()).toBe("bottom"));
 
     grid.setData(moveRow("1", 9));
