@@ -140,29 +140,30 @@ for (const base of ["radix", "base", "ui-sdk"]) {
         await expect.poll(() => getHiddenWidth(page)).toBe(0);
       });
 
-      test("a date picker taller than the grid shows its last week and scrolls to its arrows", async ({
+      test("every day of a date picker taller than the grid can be scrolled to", async ({
         page,
       }) => {
         const grid = page.getByRole("grid", { name: "People" });
         await grid.evaluate((node) => {
           node.style.maxHeight = "260px";
-          node.scrollTop = node.scrollHeight;
         });
-        await scrollBy(page, dir === "rtl" ? -900 : 900);
-        const target = cell(page, DATE_COLUMN, 199);
-        await target.click();
-        await expect(target).toBeFocused();
-        await page.keyboard.press("Enter");
+        for (const rowIndex of [199, 196]) {
+          await grid.evaluate(
+            (node, left) => {
+              node.scrollTo(left, node.scrollHeight);
+            },
+            dir === "rtl" ? -900 : 900,
+          );
+          const target = cell(page, DATE_COLUMN, rowIndex);
+          await target.click();
+          await expect(target).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(editor(page)).toBeVisible();
 
-        const days = editor(page).getByRole("gridcell");
-        const arrow = editor(page).getByRole("button", { name: /previous/i });
-        await expect.poll(() => getIsUncovered(days.last())).toBe(true);
-        expect(await getIsUncovered(arrow)).toBe(false);
-
-        await grid.evaluate((node) => {
-          node.scrollTop -= 150;
-        });
-        await expect.poll(() => getIsUncovered(arrow)).toBe(true);
+          await expect.poll(() => getUnreachableNames(page)).toEqual([]);
+          await page.keyboard.press("Escape");
+          await expect(editor(page)).toHaveCount(0);
+        }
       });
     });
   }
@@ -280,11 +281,30 @@ function getTopElement(target: Locator) {
   });
 }
 
-function getIsUncovered(target: Locator) {
-  return target.evaluate((node) => {
-    const { left, right, top, bottom } = node.getBoundingClientRect();
-    return [top + 2, bottom - 2].every((y) =>
-      node.contains(document.elementFromPoint((left + right) / 2, y)),
+function getUnreachableNames(page: Page) {
+  return editor(page).evaluate(async (node) => {
+    const grid = document.querySelector('[data-slot="data-grid"]');
+    if (!grid) throw new Error("Missing grid");
+    const unreachable = new Set(
+      node.querySelectorAll("button, [role=gridcell]:not(:has(button))"),
+    );
+    const { scrollTop } = grid;
+    for (let top = scrollTop - 300; top <= grid.scrollHeight; top += 15) {
+      grid.scrollTop = top;
+      await new Promise(requestAnimationFrame);
+      for (const element of unreachable) {
+        const box = element.getBoundingClientRect();
+        const x = (box.left + box.right) / 2;
+        const isShown = [box.top + 2, box.bottom - 2].every((y) =>
+          element.contains(document.elementFromPoint(x, y)),
+        );
+        if (isShown) unreachable.delete(element);
+      }
+    }
+    grid.scrollTop = scrollTop;
+    return Array.from(
+      unreachable,
+      (element) => element.getAttribute("aria-label") ?? element.textContent,
     );
   });
 }
