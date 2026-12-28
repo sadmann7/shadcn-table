@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import * as React from "react";
@@ -393,6 +394,27 @@ describe.each([
         await press(list, "/", { shiftKey: false });
 
         expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      });
+
+      it("has a close button with a name", async () => {
+        const list = await openList();
+
+        expect(
+          within(list).getByRole("button", { name: "Close" }),
+        ).toBeTruthy();
+      });
+
+      it("gives focus back to the grid it opened from", async () => {
+        renderGrids();
+        const grid = screen.getByRole("grid", { name: "Second grid" });
+        await press(grid, "/", { shiftKey: false });
+        const list = await screen.findByRole("dialog");
+        const search = within(list).getByRole("textbox");
+        await waitFor(() => expect(document.activeElement).toBe(search));
+
+        fireEvent.keyDown(search, { key: "Escape" });
+
+        await waitFor(() => expect(document.activeElement).toBe(grid));
       });
 
       it("opens search in its own grid", async () => {
