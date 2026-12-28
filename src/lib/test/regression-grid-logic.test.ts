@@ -315,12 +315,28 @@ describe("getCellEditorPlacement", () => {
     { editorHeight: 230, side: "bottom", sideOffset: -14 },
     { editorHeight: 500, side: "bottom", sideOffset: -184 },
     { cellTop: 186, editorHeight: 200, side: "top", sideOffset: -14 },
+    {
+      cellTop: 300,
+      scrollTop: 900,
+      editorHeight: 500,
+      side: "top",
+      sideOffset: -100,
+    },
+    {
+      cellTop: 300,
+      scrollTop: 40,
+      editorHeight: 500,
+      side: "top",
+      sideOffset: -160,
+    },
+    { cellTop: 300, editorHeight: 500, side: "top", sideOffset: -200 },
   ])(
     "an editor $editorHeight tall moves by $sideOffset to stay inside the grid",
-    ({ cellTop = 148, editorHeight, side, sideOffset }) => {
+    ({ cellTop = 148, scrollTop = 0, editorHeight, side, sideOffset }) => {
       const anchor = createCell({ left: 0, width: 200 });
       anchor.getBoundingClientRect = () => new DOMRect(0, cellTop, 200, 36);
       const grid = createGrid(400, [anchor]);
+      grid.scrollTop = scrollTop;
       const editor = document.createElement("div");
       Object.defineProperty(editor, "offsetHeight", { value: editorHeight });
 

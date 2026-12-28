@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const LONG_TEXT_COLUMN = "feedback";
 const SELECT_COLUMN = "department";
+const DATE_COLUMN = "startDate";
 
 test.use({ viewport: { width: 900, height: 900 } });
 
@@ -138,6 +139,31 @@ for (const base of ["radix", "base", "ui-sdk"]) {
         await page.setViewportSize({ width: 390, height: 844 });
         await expect.poll(() => getHiddenWidth(page)).toBe(0);
       });
+
+      test("a date picker taller than the grid shows its last week and scrolls to its arrows", async ({
+        page,
+      }) => {
+        const grid = page.getByRole("grid", { name: "People" });
+        await grid.evaluate((node) => {
+          node.style.maxHeight = "260px";
+          node.scrollTop = node.scrollHeight;
+        });
+        await scrollBy(page, dir === "rtl" ? -900 : 900);
+        const target = cell(page, DATE_COLUMN, 199);
+        await target.click();
+        await expect(target).toBeFocused();
+        await page.keyboard.press("Enter");
+
+        const days = editor(page).getByRole("gridcell");
+        const arrow = editor(page).getByRole("button", { name: /previous/i });
+        await expect.poll(() => getIsUncovered(days.last())).toBe(true);
+        expect(await getIsUncovered(arrow)).toBe(false);
+
+        await grid.evaluate((node) => {
+          node.scrollTop -= 150;
+        });
+        await expect.poll(() => getIsUncovered(arrow)).toBe(true);
+      });
     });
   }
 }
@@ -251,6 +277,15 @@ function getTopElement(target: Locator) {
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
     if (hit?.closest("[data-grid-cell-editor]")) return "editor";
     return hit && node.contains(hit) ? "cell" : "other";
+  });
+}
+
+function getIsUncovered(target: Locator) {
+  return target.evaluate((node) => {
+    const { left, right, top, bottom } = node.getBoundingClientRect();
+    return [top + 2, bottom - 2].every((y) =>
+      node.contains(document.elementFromPoint((left + right) / 2, y)),
+    );
   });
 }
 

@@ -1923,7 +1923,14 @@ export function getCellEditorPlacement({
   const overflow =
     side === "bottom"
       ? Math.min(editor.offsetHeight - roomBelow, cell.bottom - top)
-      : editor.offsetHeight - roomAbove;
+      : Math.min(
+          editor.offsetHeight - roomAbove,
+          // Scrolling up has to reach the editor's top.
+          Math.max(
+            bottom - cell.top,
+            editor.offsetHeight - roomAbove - grid.scrollTop,
+          ),
+        );
   const sideOffset = overlap ? 0 : Math.min(-overflow, 0);
 
   const scrolledBy =
