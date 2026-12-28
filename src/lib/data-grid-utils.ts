@@ -797,8 +797,10 @@ export function getColumnFitSize({
   maxSize: number;
   wrapperContentSize?: number;
 }): number | null {
-  const cellElements = gridElement.querySelectorAll<HTMLElement>(
-    `:is([data-slot="data-grid-header-cell"], [data-slot="data-grid-cell"])[data-column-id="${CSS.escape(columnId)}"]`,
+  const cellElements = Array.from(
+    gridElement.querySelectorAll<HTMLElement>(
+      `:is([data-slot="data-grid-header-cell"], [data-slot="data-grid-cell"])[data-column-id="${CSS.escape(columnId)}"]`,
+    ),
   );
   if (cellElements.length === 0) return null;
 
@@ -833,7 +835,9 @@ export function getColumnFitSize({
       minWidth: "0",
       maxWidth: "none",
     });
-    for (const element of clone.querySelectorAll<HTMLElement>("*")) {
+    for (const element of Array.from(
+      clone.querySelectorAll<HTMLElement>("*"),
+    )) {
       element.style.whiteSpace = "nowrap";
       element.style.flexWrap = "nowrap";
       element.style.webkitLineClamp = "unset";
@@ -844,7 +848,7 @@ export function getColumnFitSize({
   gridElement.append(measurer);
   let contentSize =
     wrapperContentSize > 0 ? wrapperContentSize + cellChromeSize : 0;
-  for (const clone of measurer.children) {
+  for (const clone of Array.from(measurer.children)) {
     contentSize = Math.max(contentSize, clone.getBoundingClientRect().width);
   }
   measurer.remove();
@@ -1924,7 +1928,21 @@ export function getCellEditorPlacement({
     side === "bottom"
       ? Math.min(editor.offsetHeight - roomBelow, cell.bottom - top)
       : editor.offsetHeight - roomAbove;
-  const sideOffset = overlap ? 0 : Math.min(-overflow, 0);
+  let sideOffset = overlap ? 0 : Math.min(-overflow, 0);
+  const body = grid.querySelector('[data-slot="data-grid-body"]');
+  if (body && footer && !overlap) {
+    const editorTop =
+      side === "bottom"
+        ? cell.bottom + sideOffset
+        : cell.top - sideOffset - editor.offsetHeight;
+    // The footer covers whatever is just past the last row at every scroll position.
+    const maxTop = Math.max(
+      body.getBoundingClientRect().bottom - editor.offsetHeight,
+      top - grid.scrollTop,
+    );
+    const lift = Math.max(editorTop - maxTop, 0);
+    sideOffset += side === "bottom" ? -lift : lift;
+  }
 
   const scrolledBy =
     isBehindPinned ||
@@ -1960,7 +1978,7 @@ function getCenterBounds(
     ':scope > [data-slot="data-grid-cell"][data-pinned]',
   );
   if (!pinnedCells?.length) return null;
-  for (const pinnedCell of pinnedCells) {
+  for (const pinnedCell of Array.from(pinnedCells)) {
     const rect = pinnedCell.getBoundingClientRect();
     if ((pinnedCell.dataset.pinned === "start") !== isRtl) {
       left = Math.max(left, rect.right);

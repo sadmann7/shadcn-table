@@ -331,6 +331,50 @@ describe("getCellEditorPlacement", () => {
     },
   );
 
+  it.each([
+    { state: "in the last row", cellTop: 324, rowsBottom: 360, top: -140 },
+    { state: "in a higher row", cellTop: 144, rowsBottom: 360, top: -140 },
+    { state: "scrolled up", cellTop: 464, rowsBottom: 500, top: 0 },
+    { state: "far from the last row", cellTop: 324, rowsBottom: 2160, top: 0 },
+    {
+      state: "in a grid that can't scroll",
+      cellTop: 324,
+      rowsBottom: 360,
+      scrollTop: 0,
+      top: 0,
+    },
+  ])(
+    "an editor taller than the grid stays off the footer when $state",
+    ({ cellTop, rowsBottom, scrollTop = 900, top }) => {
+      const anchor = createCell({ left: 0, width: 200 });
+      anchor.getBoundingClientRect = () => new DOMRect(0, cellTop, 200, 36);
+      const grid = createGrid(400, [anchor]);
+      grid.scrollTop = scrollTop;
+      const body = document.createElement("div");
+      body.dataset.slot = "data-grid-body";
+      body.getBoundingClientRect = () => new DOMRect(0, 0, 400, rowsBottom);
+      const footer = document.createElement("div");
+      footer.dataset.slot = "data-grid-footer";
+      footer.getBoundingClientRect = () => new DOMRect(0, 360, 400, 40);
+      grid.append(body, footer);
+      const editor = document.createElement("div");
+      Object.defineProperty(editor, "offsetHeight", { value: 500 });
+
+      const { side, sideOffset } = getCellEditorPlacement({
+        anchor,
+        editor,
+        overlap: false,
+      });
+
+      expect(
+        side === "bottom"
+          ? cellTop + 36 + sideOffset
+          : cellTop - sideOffset - 500,
+      ).toBe(top);
+      grid.remove();
+    },
+  );
+
   it.each([false, true])(
     "an editor over the pins keeps its place on its cell after a scroll (rtl: %s)",
     (isRtl) => {

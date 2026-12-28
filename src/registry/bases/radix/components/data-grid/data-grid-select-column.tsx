@@ -105,9 +105,9 @@ function DataGridSelectHeader<TData extends RowData>({
         <DataGridSelectCheckbox
           aria-label="Select all"
           checked={
-            getHasKeys(rowSelection) &&
-            (table.getIsAllPageRowsSelected() ||
-              (table.getIsSomePageRowsSelected() && "indeterminate"))
+            getHasKeys(rowSelection) && table.getIsSomePageRowsSelected()
+              ? table.getIsAllPageRowsSelected() || "indeterminate"
+              : getHasKeys(rowSelection) && table.getIsAllPageRowsSelected()
           }
           hitboxSize={hitboxSize}
           debug={debug}
