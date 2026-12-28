@@ -54,6 +54,9 @@ export function DataTableSliderFilter<TData extends RowData>({
   );
 }
 
+// Vite apps have no Node types.
+declare const process: { env: { NODE_ENV?: string } };
+
 function DataTableSliderFilterContent<TData extends RowData>({
   column,
   title = getColumnLabel(column),

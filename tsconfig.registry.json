@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "incremental": false
+  },
+  "include": [
+    "src/registry/bases/*/components/**/*",
+    "src/registry/bases/*/hooks/**/*"
+  ],
+  "exclude": ["node_modules"]
+}

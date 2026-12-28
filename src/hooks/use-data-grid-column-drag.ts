@@ -446,8 +446,8 @@ function getDrop<TData extends RowData>(
   const headerRect = header.getBoundingClientRect();
   let best: { step: number; left: number } | null = null;
 
-  for (const cell of header.querySelectorAll<HTMLElement>(
-    '[data-slot="data-grid-header-cell"]',
+  for (const cell of Array.from(
+    header.querySelectorAll<HTMLElement>('[data-slot="data-grid-header-cell"]'),
   )) {
     const id = cell.dataset.columnId;
     const target = id ? table.getColumn(id) : undefined;
