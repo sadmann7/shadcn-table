@@ -40,7 +40,7 @@ export function getBadgeListWidth<T>({
     width +=
       measureBadgeWidth({
         label,
-        cacheKey: cacheKeyPrefix ? `${cacheKeyPrefix}:${label}` : label,
+        cacheKey: `${cacheKeyPrefix}:${label}`,
         iconSize,
         maxWidth,
       }) + badgeGap;
@@ -88,7 +88,7 @@ export function getBadgeOverflow<T>({
 
   for (const item of items) {
     const label = getLabel(item);
-    const cacheKey = cacheKeyPrefix ? `${cacheKeyPrefix}:${label}` : label;
+    const cacheKey = `${cacheKeyPrefix}:${label}`;
     const badgeWidth = Math.min(
       containerWidth - badgeGap,
       measureBadgeWidth({ label, cacheKey, iconSize, maxWidth }),
