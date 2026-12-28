@@ -1928,7 +1928,21 @@ export function getCellEditorPlacement({
     side === "bottom"
       ? Math.min(editor.offsetHeight - roomBelow, cell.bottom - top)
       : editor.offsetHeight - roomAbove;
-  const sideOffset = overlap ? 0 : Math.min(-overflow, 0);
+  let sideOffset = overlap ? 0 : Math.min(-overflow, 0);
+  const body = grid.querySelector('[data-slot="data-grid-body"]');
+  if (body && footer && !overlap) {
+    const editorTop =
+      side === "bottom"
+        ? cell.bottom + sideOffset
+        : cell.top - sideOffset - editor.offsetHeight;
+    // The footer covers whatever is just past the last row at every scroll position.
+    const maxTop = Math.max(
+      body.getBoundingClientRect().bottom - editor.offsetHeight,
+      top - grid.scrollTop,
+    );
+    const lift = Math.max(editorTop - maxTop, 0);
+    sideOffset += side === "bottom" ? -lift : lift;
+  }
 
   const scrolledBy =
     isBehindPinned ||

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const LONG_TEXT_COLUMN = "feedback";
 const SELECT_COLUMN = "department";
+const DATE_COLUMN = "startDate";
 
 test.use({ viewport: { width: 900, height: 900 } });
 
@@ -138,6 +139,35 @@ for (const base of ["radix", "base", "ui-sdk"]) {
         await page.setViewportSize({ width: 390, height: 844 });
         await expect.poll(() => getHiddenWidth(page)).toBe(0);
       });
+
+      test("every day of a date picker taller than the grid can be scrolled to", async ({
+        page,
+      }) => {
+        const grid = page.getByRole("grid", { name: "People" });
+        await grid.evaluate((node) => {
+          node.style.maxHeight = "260px";
+        });
+        for (const rowIndex of [199, 196]) {
+          await grid.evaluate(
+            (node, left) => {
+              node.scrollTo(left, node.scrollHeight);
+            },
+            dir === "rtl" ? -900 : 900,
+          );
+          const target = cell(page, DATE_COLUMN, rowIndex);
+          // A click right after a scroll jump can lose focus again.
+          await expect(async () => {
+            await target.click();
+            await expect(target).toBeFocused({ timeout: 500 });
+            await page.keyboard.press("Enter");
+            await expect(editor(page)).toBeVisible({ timeout: 1000 });
+          }).toPass();
+
+          await expect.poll(() => getUnreachableNames(page)).toEqual([]);
+          await page.keyboard.press("Escape");
+          await expect(editor(page)).toHaveCount(0);
+        }
+      });
     });
   }
 }
@@ -251,6 +281,34 @@ function getTopElement(target: Locator) {
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
     if (hit?.closest("[data-grid-cell-editor]")) return "editor";
     return hit && node.contains(hit) ? "cell" : "other";
+  });
+}
+
+function getUnreachableNames(page: Page) {
+  return editor(page).evaluate(async (node) => {
+    const grid = document.querySelector('[data-slot="data-grid"]');
+    if (!grid) throw new Error("Missing grid");
+    const unreachable = new Set(
+      node.querySelectorAll("button, [role=gridcell]:not(:has(button))"),
+    );
+    const { scrollTop } = grid;
+    for (let top = scrollTop - 300; top <= grid.scrollHeight; top += 15) {
+      grid.scrollTop = top;
+      await new Promise(requestAnimationFrame);
+      for (const element of unreachable) {
+        const box = element.getBoundingClientRect();
+        const x = (box.left + box.right) / 2;
+        const isShown = [box.top + 2, box.bottom - 2].every((y) =>
+          element.contains(document.elementFromPoint(x, y)),
+        );
+        if (isShown) unreachable.delete(element);
+      }
+    }
+    grid.scrollTop = scrollTop;
+    return Array.from(
+      unreachable,
+      (element) => element.getAttribute("aria-label") ?? element.textContent,
+    );
   });
 }
 
