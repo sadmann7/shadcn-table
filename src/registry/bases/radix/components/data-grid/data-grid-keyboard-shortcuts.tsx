@@ -66,6 +66,7 @@ function DataGridKeyboardShortcutsImpl<TData extends RowData>({
   const [open, setOpen] = React.useState(false);
   const [input, setInput] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const previousFocusRef = React.useRef<Element | null>(null);
 
   const isMac =
     typeof navigator !== "undefined" &&
@@ -82,7 +83,15 @@ function DataGridKeyboardShortcutsImpl<TData extends RowData>({
 
   const onOpenAutoFocus = React.useCallback((event: Event) => {
     event.preventDefault();
+    previousFocusRef.current = document.activeElement;
     inputRef.current?.focus();
+  }, []);
+
+  const onCloseAutoFocus = React.useCallback((event: Event) => {
+    event.preventDefault();
+    if (previousFocusRef.current instanceof HTMLElement) {
+      previousFocusRef.current.focus({ preventScroll: true });
+    }
   }, []);
 
   const onInputChange = React.useCallback(
@@ -438,12 +447,18 @@ function DataGridKeyboardShortcutsImpl<TData extends RowData>({
         dir={dir}
         className="max-w-2xl px-0"
         onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
         showCloseButton={false}
       >
         <DialogHeader className="flex-row items-center justify-between px-6">
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" className="-my-1 size-6">
+            <Button
+              aria-label="Close"
+              variant="ghost"
+              size="icon"
+              className="-my-1 size-6"
+            >
               <IconPlaceholder
                 lucide="XIcon"
                 tabler="IconX"

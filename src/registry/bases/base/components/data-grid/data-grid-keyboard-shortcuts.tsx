@@ -444,7 +444,12 @@ function DataGridKeyboardShortcutsImpl<TData extends RowData>({
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogClose
             render={
-              <Button variant="ghost" size="icon" className="-my-1 size-6" />
+              <Button
+                aria-label="Close"
+                variant="ghost"
+                size="icon"
+                className="-my-1 size-6"
+              />
             }
           >
             <IconPlaceholder
