@@ -2132,11 +2132,8 @@ function useDataGrid<TData extends RowData>({
       }
 
       const container = dataGridRef.current;
-      const target = getTarget(event);
-      if (
-        container &&
-        !(target instanceof Element && contains(container, target))
-      ) {
+      // The pressed cell can be replaced before this runs, so its parents no longer lead to the grid.
+      if (container && !event.composedPath().includes(container)) {
         const elements = ownerDocument(container).elementsFromPoint(
           event.clientX,
           event.clientY,
