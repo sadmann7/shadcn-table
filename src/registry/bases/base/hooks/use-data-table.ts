@@ -45,6 +45,9 @@ import {
   getActiveFilters,
 } from "@/lib/data-table-utils";
 
+// Vite apps have no Node types.
+declare const process: { env: { NODE_ENV?: string } };
+
 const TYPING_DEBOUNCE_MS = 300;
 const SETTLE_MS = 800;
 const TYPED_VARIANTS = new Set<FilterVariant | undefined>(["text", "number"]);

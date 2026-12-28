@@ -107,7 +107,7 @@ function DataGridSelectHeader<TData extends RowData>({
           checked={
             getHasKeys(rowSelection) &&
             (table.getIsAllPageRowsSelected() ||
-              (table.getIsSomePageRowsSelected() && "indeterminate"))
+              (table.getIsSomePageRowsSelected() ? "indeterminate" : false))
           }
           hitboxSize={hitboxSize}
           debug={debug}

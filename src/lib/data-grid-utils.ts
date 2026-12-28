@@ -797,8 +797,10 @@ export function getColumnFitSize({
   maxSize: number;
   wrapperContentSize?: number;
 }): number | null {
-  const cellElements = gridElement.querySelectorAll<HTMLElement>(
-    `:is([data-slot="data-grid-header-cell"], [data-slot="data-grid-cell"])[data-column-id="${CSS.escape(columnId)}"]`,
+  const cellElements = Array.from(
+    gridElement.querySelectorAll<HTMLElement>(
+      `:is([data-slot="data-grid-header-cell"], [data-slot="data-grid-cell"])[data-column-id="${CSS.escape(columnId)}"]`,
+    ),
   );
   if (cellElements.length === 0) return null;
 
@@ -833,7 +835,9 @@ export function getColumnFitSize({
       minWidth: "0",
       maxWidth: "none",
     });
-    for (const element of clone.querySelectorAll<HTMLElement>("*")) {
+    for (const element of Array.from(
+      clone.querySelectorAll<HTMLElement>("*"),
+    )) {
       element.style.whiteSpace = "nowrap";
       element.style.flexWrap = "nowrap";
       element.style.webkitLineClamp = "unset";
@@ -844,7 +848,7 @@ export function getColumnFitSize({
   gridElement.append(measurer);
   let contentSize =
     wrapperContentSize > 0 ? wrapperContentSize + cellChromeSize : 0;
-  for (const clone of measurer.children) {
+  for (const clone of Array.from(measurer.children)) {
     contentSize = Math.max(contentSize, clone.getBoundingClientRect().width);
   }
   measurer.remove();

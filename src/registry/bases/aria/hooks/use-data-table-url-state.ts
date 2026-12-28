@@ -180,7 +180,8 @@ function getFilterOrderKey(
   const idsByUrlKey = new Map(
     Object.keys(filterCodecs).map((id) => [urlKeys[id], id]),
   );
-  const urlKeyOrder = new Set(new URLSearchParams(search).keys());
+  const urlKeyOrder = new Set<string>();
+  new URLSearchParams(search).forEach((_, key) => urlKeyOrder.add(key));
   return JSON.stringify(
     [...urlKeyOrder].flatMap((key) => idsByUrlKey.get(key) ?? []),
   );
