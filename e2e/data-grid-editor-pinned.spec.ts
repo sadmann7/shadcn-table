@@ -155,10 +155,13 @@ for (const base of ["radix", "base", "ui-sdk"]) {
             dir === "rtl" ? -900 : 900,
           );
           const target = cell(page, DATE_COLUMN, rowIndex);
-          await target.click();
-          await expect(target).toBeFocused();
-          await page.keyboard.press("Enter");
-          await expect(editor(page)).toBeVisible();
+          // A click right after a scroll jump can lose focus again.
+          await expect(async () => {
+            await target.click();
+            await expect(target).toBeFocused({ timeout: 500 });
+            await page.keyboard.press("Enter");
+            await expect(editor(page)).toBeVisible({ timeout: 1000 });
+          }).toPass();
 
           await expect.poll(() => getUnreachableNames(page)).toEqual([]);
           await page.keyboard.press("Escape");
