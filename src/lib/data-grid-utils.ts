@@ -1964,7 +1964,7 @@ function getCenterBounds(
     ':scope > [data-slot="data-grid-cell"][data-pinned]',
   );
   if (!pinnedCells?.length) return null;
-  for (const pinnedCell of pinnedCells) {
+  for (const pinnedCell of Array.from(pinnedCells)) {
     const rect = pinnedCell.getBoundingClientRect();
     if ((pinnedCell.dataset.pinned === "start") !== isRtl) {
       left = Math.max(left, rect.right);
