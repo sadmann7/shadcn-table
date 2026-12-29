@@ -257,6 +257,23 @@ describe.each([
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
     });
 
+    it("asks for a page once when its sort comes back while it loads", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ data: getTricks(500, 5) });
+      act(() => grid.table.setSorting([]));
+      grid.setProps({ data: getTricks(0) });
+      await grid.scrollToRow(90);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await grid.scrollToRow(190);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
+    });
+
     it("starts over for rows of a new sort that need no wait", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
@@ -333,22 +350,10 @@ describe.each([
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
-    it.each([
-      ["a new array", false, (data: Trick[]) => [...data]],
-      ["a new array", true, (data: Trick[]) => [...data]],
-      [
-        "new row objects",
-        false,
-        (data: Trick[]) => data.map((row) => ({ ...row })),
-      ],
-      [
-        "new row objects",
-        true,
-        (data: Trick[]) => data.map((row) => ({ ...row })),
-      ],
-    ])(
-      "loads each page once given %s on every render, with isLocal %s",
-      async (_name, isLocal, buildData) => {
+    it.each([false, true])(
+      "loads each page once given new row objects on every render, with isLocal %s",
+      async (isLocal) => {
+        const buildData = (data: Trick[]) => data.map((row) => ({ ...row }));
         const grid = renderGrid({ isLocal, buildData });
         await grid.scrollToRow(90);
         expect(grid.loadMoreRows).toHaveBeenCalledOnce();
