@@ -77,9 +77,13 @@ export function useDataGridLoadMore<TData extends RowData>({
 
   const requestNextPageRef = useValueAsRef(() => {
     const previous = requestRef.current;
-    const isSameRows =
-      previous?.rowsKey === rowsKey && previous?.firstRowId === firstRowId;
-    void requestPage(isSameRows ? previous.emptyPageCount : 0);
+    void requestPage(
+      previous &&
+        previous.rowsKey === rowsKey &&
+        previous.firstRowId === firstRowId
+        ? previous.emptyPageCount
+        : 0,
+    );
   });
   const keyToLoad =
     loadMoreRows && status === "idle" && isLastScreen && loadStatus === "idle"
