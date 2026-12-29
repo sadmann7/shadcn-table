@@ -48,9 +48,9 @@ interface PlacedRow {
 }
 
 interface View {
+  data: readonly RowData[];
   rowIds: Set<string>;
   addedRowIds: Set<string>;
-  isLoaded: boolean;
 }
 
 interface Save {
@@ -152,32 +152,41 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     if (edits.length === 0) return [];
     if (rows.length === 0) return [view];
     const views = [...new Set([view, ...edits.map((edit) => edit.view)])];
-    const rowIds = rows.map((row, index) => table.getRowId(row, index));
-    const matches = views.filter(
-      (item) =>
-        !item.isLoaded ||
-        rowIds.some((rowId) => item.rowIds.has(rowId)) ||
-        rowIds.every((rowId) => item.addedRowIds.has(rowId)),
-    );
+    const matches = views.filter((item) => {
+      if (item.data.length === 0) return true;
+      const getHasRow = (row: RowData, index: number) => {
+        const rowId = table.getRowId(row, index);
+        return item.rowIds.has(rowId) || !!getRow(item.data, rowId);
+      };
+      const getIsAdded = (row: RowData, index: number) =>
+        item.addedRowIds.has(table.getRowId(row, index));
+      return rows.some(getHasRow) || rows.every(getIsAdded);
+    });
     if (matches.length > 0) return matches;
     return rows === store.reported?.data ? [view] : [];
   }
 
   function updateView(nextData: readonly RowData[]) {
-    const [match, ...others] = getViews(nextData);
-    view = match ?? createView();
+    const matches = getViews(nextData);
+    const [match = createView(), ...others] = matches;
+    view = match;
     for (const other of others) {
+      addRowIds(other);
       for (const rowId of other.rowIds) view.rowIds.add(rowId);
       for (const rowId of other.addedRowIds) view.addedRowIds.add(rowId);
     }
     for (const edit of getEdits()) {
       if (others.includes(edit.view)) edit.view = view;
     }
-    if (nextData.length === 0) return;
-    if (match && nextData === store.reported?.data) return;
-    view.isLoaded = true;
-    for (const [index, row] of nextData.entries()) {
-      view.rowIds.add(table.getRowId(row, index));
+    if (nextData.length === 0 || nextData === view.data) return;
+    if (matches.length > 0 && nextData === store.reported?.data) return;
+    addRowIds(view);
+    view.data = nextData;
+  }
+
+  function addRowIds({ data, rowIds }: View) {
+    for (const [index, row] of data.entries()) {
+      rowIds.add(table.getRowId(row, index));
     }
   }
 
@@ -733,7 +742,7 @@ function getRowWithValues(row: RowValues, values: RowValues) {
 }
 
 function createView(): View {
-  return { rowIds: new Set(), addedRowIds: new Set(), isLoaded: false };
+  return { data: [], rowIds: new Set(), addedRowIds: new Set() };
 }
 
 function createSavedRow(wasInData: boolean, view: View): SavedRow {
