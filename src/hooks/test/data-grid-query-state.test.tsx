@@ -459,6 +459,14 @@ describe.each([
     );
   });
 
+  it("doesn't count the old rows as results of a search that failed", () => {
+    const grid = renderGrid();
+    grid.setQuery({ globalFilter: "ollie" });
+    grid.respond({ data: tricks, error: new Error("The rail is wet") });
+
+    expect(screen.getByRole("search").textContent).toContain("Couldn't search");
+  });
+
   it("keeps the search closed after closing it while typing", async () => {
     const grid = renderGrid();
     act(() => grid.table.openSearch());

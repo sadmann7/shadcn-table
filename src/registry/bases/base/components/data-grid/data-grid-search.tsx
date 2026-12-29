@@ -32,6 +32,8 @@ export function DataGridSearch<TData extends RowData>({
           : 0,
         isSearching:
           !!table.options.manualSearch && table.options.status === "refreshing",
+        isFailed:
+          !!table.options.manualSearch && table.options.status === "error",
       })}
     >
       {(searchState) => (
@@ -50,6 +52,7 @@ interface DataGridSearchContentProps<
   matchCount: number;
   rowCount: number;
   isSearching: boolean;
+  isFailed: boolean;
 }
 
 const DataGridSearchContent = React.memo(
@@ -65,6 +68,7 @@ const DataGridSearchContent = React.memo(
       prev.matchCount === next.matchCount &&
       prev.rowCount === next.rowCount &&
       prev.isSearching === next.isSearching &&
+      prev.isFailed === next.isFailed &&
       (!next.table.options.manualSearch ||
         prev.searchQuery === next.searchQuery)
     );
@@ -79,6 +83,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
   matchCount,
   rowCount,
   isSearching,
+  isFailed,
 }: DataGridSearchContentProps<TData>) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
@@ -263,6 +268,8 @@ function DataGridSearchContentImpl<TData extends RowData>({
       >
         {hasQuery && (isSearching || (manualSearch && isTyping)) ? (
           <span>Searching…</span>
+        ) : hasQuery && isFailed ? (
+          <span>Couldn't search</span>
         ) : matchCount > 0 ? (
           <span>{`${matchIndex + 1} of ${matchCount}`}</span>
         ) : hasQuery && rowCount > 0 ? (
