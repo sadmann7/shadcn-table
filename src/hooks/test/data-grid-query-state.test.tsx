@@ -673,6 +673,46 @@ describe.each([
     expect(grid.getRowIds()[47]).toBe("3");
   });
 
+  it("waits for the answer when a deleted first row is still in the data", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    dataGrid.scrollTop = 900;
+    act(() => grid.table.setSorting(byNameDesc));
+    act(() => grid.table.deleteRows(["1"]));
+    grid.respond({
+      data: tricks.map((trick) => ({ ...trick })),
+      isFetching: true,
+    });
+    expect(dataGrid.scrollTop).toBe(900);
+
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(0);
+  });
+
+  it("waits for the rows of a sort made after one that failed", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    dataGrid.scrollTop = 900;
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: tricks, error: new Error("Down") });
+
+    grid.setQuery({ sorting: [{ id: "notes", desc: true }] });
+    grid.respond({ data: tricks });
+    expect(dataGrid.scrollTop).toBe(900);
+
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(0);
+  });
+
+  it("goes to the first match when a cached search finds the same rows", () => {
+    const grid = renderGrid();
+    act(() => grid.table.openSearch());
+    grid.setQuery({ globalFilter: "Trick" });
+    grid.respond({ data: tricks.map((trick) => ({ ...trick })) });
+
+    expect(screen.getByText("1 of 50")).toBeTruthy();
+  });
+
   it("keeps the text of an open editor in a nested column", () => {
     const grid = renderGrid();
     grid.focus("3");

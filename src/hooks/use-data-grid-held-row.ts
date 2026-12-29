@@ -22,7 +22,7 @@ interface ShownRows<TData> {
   data: readonly TData[] | undefined;
   rows: readonly TData[] | undefined;
   rowsKey: string;
-  isFetched: boolean;
+  fetchedKey: string | null;
   heldRow: HeldRow<TData> | null;
   passCount: number;
 }
@@ -54,7 +54,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     data,
     rows: data,
     rowsKey,
-    isFetched: false,
+    fetchedKey: null,
     heldRow: null,
     passCount: 0,
   });
@@ -68,18 +68,24 @@ export function useDataGridHeldRow<TData extends RowData>({
   const isChanged =
     passCount < MAX_PASS_COUNT && !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
-  const editedData = pendingData ?? shown.data;
   // Cached rows can show long before their refresh ends.
   const isReplaced =
     isChanged &&
     data !== undefined &&
-    getFirstRowId(data, getRowId) !== getFirstRowId(editedData, getRowId);
+    !pendingData &&
+    getFirstRowId(data, getRowId) !== getFirstRowId(shown.data, getRowId);
   const isAnswer =
-    shown.isFetched ||
-    (isNewKey && isChanged && !getIsContinued(data, editedData, getRowId));
+    shown.fetchedKey === rowsKey ||
+    (isNewKey &&
+      isChanged &&
+      !getIsContinued(data, shown.data, getRowId) &&
+      !getIsContinued(data, pendingData, getRowId));
   const isNewQuery =
     isNewKey && (isReplaced || (isSettled && !hasError && isAnswer));
-  const isFetched = isNewKey && !isNewQuery && (shown.isFetched || isFetching);
+  const fetchedKey =
+    isNewKey && !isNewQuery && (shown.fetchedKey === rowsKey || isFetching)
+      ? rowsKey
+      : null;
   if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
     // A failed load keeps the rows, and so does an editor left open.
@@ -93,7 +99,7 @@ export function useDataGridHeldRow<TData extends RowData>({
           {
             data,
             rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
-            isFetched,
+            fetchedKey,
             heldRow,
             passCount: passCount + 1,
           },
@@ -101,8 +107,8 @@ export function useDataGridHeldRow<TData extends RowData>({
         ),
       );
     }
-  } else if (isEnabled && isFetched !== shown.isFetched) {
-    setShown({ ...shown, isFetched });
+  } else if (isEnabled && fetchedKey !== shown.fetchedKey) {
+    setShown({ ...shown, fetchedKey });
   }
 
   function onEditorClose() {
@@ -165,6 +171,7 @@ function getIsContinued<TData>(
   if (!rows || !previousRows || !getRowId) return false;
   return (
     rows.length >= previousRows.length &&
+    previousRows.some((previousRow, index) => previousRow === rows[index]) &&
     previousRows.every((previousRow, index) => {
       const row = rows[index];
       return (
