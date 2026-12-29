@@ -168,6 +168,7 @@ interface TableState_DataGridData {
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
+  rowsKey?: string;
   error?: unknown;
   onRetry?: () => void;
   rowCount?: number;

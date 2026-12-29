@@ -54,6 +54,7 @@ interface Server {
   data: Trick[] | undefined;
   isFetching?: boolean;
   error?: Error | null;
+  isDataRebuilt?: boolean;
 }
 
 describe.each([
@@ -86,10 +87,11 @@ describe.each([
     } = {};
 
     function Grid() {
-      const [server, setServer] = React.useState(initial);
+      const [{ isDataRebuilt, ...server }, setServer] = React.useState(initial);
       const [query, setQuery] = React.useState(config.defaultQuery);
       const dataGrid = useDataGrid({
         ...server,
+        data: isDataRebuilt && server.data ? [...server.data] : server.data,
         columns,
         getRowId: (row) => row.id,
         enableSearch: true,
@@ -242,7 +244,7 @@ describe.each([
     const grid = renderGrid();
 
     grid.respond({ data: tricks, error: new Error("The server is down.") });
-    expect(screen.getByRole("alert").textContent).toBe("The server is down.");
+    expect(screen.getByText("The server is down.")).toBeTruthy();
     expect(grid.getRowIds()).toHaveLength(tricks.length);
 
     act(() => screen.getByRole("button", { name: "Retry" }).focus());
@@ -401,12 +403,12 @@ describe.each([
     fireEvent.change(screen.getByRole("textbox", { name: "Find in table" }), {
       target: { value: "Trick 4" },
     });
+    expect(screen.getByText("Searching…")).toBeTruthy();
     await waitFor(() =>
       expect(grid.onQueryChange).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ globalFilter: "Trick 4" }),
       ),
     );
-    expect(screen.getByText("Searching…")).toBeTruthy();
     expect(grid.getFocusedRowId()).toBeUndefined();
 
     grid.respond({
@@ -420,7 +422,43 @@ describe.each([
     expect(grid.onQueryChange.mock.lastCall?.[0].globalFilter).toBe("");
   });
 
-  it("opens the search for a query that already has one", () => {
+  it("starts at the top once when cached rows show before they refresh", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: reversedTricks, isFetching: true });
+    grid.respond({ data: reversedTricks });
+    dataGrid.scrollTop = 900;
+
+    grid.respond({
+      data: [...reversedTricks, { id: "51", name: "Casper", notes: "" }],
+    });
+    expect(dataGrid.scrollTop).toBe(900);
+  });
+
+  it("takes rows built again on every render", () => {
+    const grid = renderGrid({ data: tricks, isDataRebuilt: true });
+
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: reversedTricks, isDataRebuilt: true });
+
+    expect(grid.getRowIds()[0]).toBe("50");
+  });
+
+  it("announces a load that fails", async () => {
+    const grid = renderGrid();
+    grid.respond({ data: tricks, error: new Error("The rail is wet") });
+
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-live-announcer="assertive"]')
+          ?.textContent,
+      ).toBe("The rail is wet"),
+    );
+  });
+
+  it("opens the search for a query that already has one", async () => {
     const grid = renderGrid();
 
     grid.setQuery({ globalFilter: "Trick 4" });
@@ -429,5 +467,7 @@ describe.each([
       screen.getByRole<HTMLInputElement>("textbox", { name: "Find in table" })
         .value,
     ).toBe("Trick 4");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(document.activeElement).toBe(document.body);
   });
 });

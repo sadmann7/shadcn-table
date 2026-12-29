@@ -100,6 +100,7 @@ const dataGrid = useDataGrid({
 \`\`\`
 
 - Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
+- Keep \`data\` the same array until the rows change. Wrap it in \`useMemo\` if you build it from the response.
 - Pass \`getRowId\`. An edited row then stays in place until focus leaves it, and an open editor stays open whatever rows arrive.
 - The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
@@ -151,7 +152,35 @@ const dataGrid = useDataGrid({
 - \`throwOnError\` makes a failed page reject, and the last row then shows "Couldn't load more rows" with a Retry button.
 - \`rowCount\` is the server's total for the query. Leave it out if you don't know it.
 - Order the rows by a unique column last, such as the id, or a page can repeat or skip rows.
+- Keep edits outside the query cache, as below. TanStack Query adds a new page to the pages it had when the request began, so an edit written to the cache in between is lost.
 - A refetch loads every page again, so set a \`staleTime\` if people scroll far.
+
+### Edit loaded rows
+
+Save each change on the server, and lay the edited rows over the loaded ones:
+
+\`\`\`tsx
+const [editedRows, setEditedRows] = React.useState(new Map<string, Task>());
+const data = React.useMemo(
+  () =>
+    tasks.data?.pages
+      .flatMap((page) => page.rows)
+      .map((row) => editedRows.get(row.id) ?? row),
+  [tasks.data, editedRows],
+);
+
+function onDataChange(rows: Task[], { changes }: DataChangeDetails<Task>) {
+  void saveTasks(changes);
+  const changedIds = new Set(changes.map((change) => change.rowId));
+  setEditedRows((current) => {
+    const next = new Map(current);
+    for (const row of rows) {
+      if (changedIds.has(row.id)) next.set(row.id, row);
+    }
+    return next;
+  });
+}
+\`\`\`
 
 ### With a server action
 

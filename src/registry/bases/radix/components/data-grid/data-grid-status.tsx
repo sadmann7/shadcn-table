@@ -1,11 +1,13 @@
 "use client";
 
 import type { ReactTable, RowData } from "@tanstack/react-table";
-import type * as React from "react";
+
+import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
 import { LOAD_FAILED_TEXT } from "@/hooks/use-data-grid-load-more";
+import { announce } from "@/lib/data-grid-announcer";
 import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/radix/ui/button";
@@ -21,8 +23,14 @@ export function DataGridErrorNotice<TData extends RowData>({
   dataGridRef,
 }: DataGridErrorNoticeProps<TData>) {
   const { error, onRetry, status } = table.options;
-  if (error === undefined || error === null) return null;
-  const message = getDataTableErrorMessage(error);
+  const hasError = error !== undefined && error !== null;
+  const message = hasError ? getDataTableErrorMessage(error) : "";
+
+  React.useEffect(() => {
+    if (status === "error") announce(message, { assertiveness: "assertive" });
+  }, [status, message]);
+
+  if (!hasError) return null;
 
   function onRetryClick() {
     onRetry?.();
@@ -34,10 +42,7 @@ export function DataGridErrorNotice<TData extends RowData>({
       data-slot="data-grid-error"
       className="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-destructive/50 px-3 py-2 text-sm text-destructive"
     >
-      <p aria-hidden="true">{message}</p>
-      <div role="alert" className="sr-only">
-        {status === "error" ? message : null}
-      </div>
+      <p>{message}</p>
       {onRetry ? (
         <Button
           variant="outline"

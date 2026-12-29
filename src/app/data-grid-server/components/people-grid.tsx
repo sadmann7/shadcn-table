@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  type InfiniteData,
-  keepPreviousData,
-  useInfiniteQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { createColumnHelper } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -20,7 +15,7 @@ import { DataGridSortMenu } from "@/registry/bases/radix/components/data-grid/da
 import { useDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
 
 import { departments, type Person } from "../../data-grid/lib/seeds";
-import { fakeServer, peopleConfig, type PeoplePage } from "../lib/fake-server";
+import { fakeServer, peopleConfig } from "../lib/fake-server";
 import { ServerControls } from "./server-controls";
 
 const columnHelper = createColumnHelper<DataGridFeatures, Person>();
@@ -84,10 +79,12 @@ const columns = columnHelper.columns([
 export function PeopleGrid() {
   const windowSize = useWindowSize({ defaultHeight: 760 });
   const [query, setQuery] = React.useState(peopleConfig.defaultQuery);
-  const queryClient = useQueryClient();
-  const queryKey = ["people", query];
+  // A page that is still loading overwrites edits written to the query cache.
+  const [editedPeople, setEditedPeople] = React.useState(
+    new Map<string, Person>(),
+  );
   const people = useInfiniteQuery({
-    queryKey,
+    queryKey: ["people", query],
     queryFn: ({ pageParam }) => fakeServer.fetchPeople(query, pageParam),
     initialPageParam: 0,
     getNextPageParam: (page) => page.nextOffset,
@@ -96,8 +93,11 @@ export function PeopleGrid() {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const data = React.useMemo(
-    () => people.data?.pages.flatMap((page) => page.rows),
-    [people.data],
+    () =>
+      people.data?.pages
+        .flatMap((page) => page.rows)
+        .map((person) => editedPeople.get(person.id) ?? person),
+    [people.data, editedPeople],
   );
 
   const { table, ...dataGridProps } = useDataGrid({
@@ -116,18 +116,14 @@ export function PeopleGrid() {
     enablePaste: true,
     onDataChange: (rows, { changes }) => {
       fakeServer.savePeople(changes);
-      const rowsById = new Map(rows.map((row) => [row.id, row]));
-      queryClient.setQueryData<InfiniteData<PeoplePage, number>>(
-        queryKey,
-        (current) =>
-          current && {
-            ...current,
-            pages: current.pages.map((page) => ({
-              ...page,
-              rows: page.rows.map((row) => rowsById.get(row.id) ?? row),
-            })),
-          },
-      );
+      const changedIds = new Set(changes.map((change) => change.rowId));
+      setEditedPeople((current) => {
+        const next = new Map(current);
+        for (const row of rows) {
+          if (changedIds.has(row.id)) next.set(row.id, row);
+        }
+        return next;
+      });
     },
   });
 

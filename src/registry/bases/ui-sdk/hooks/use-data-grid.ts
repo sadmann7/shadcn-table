@@ -116,7 +116,7 @@ interface UseDataGridProps<
   TConfig extends AnyDataTableConfig = AnyDataTableConfig<TData>,
 > extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features" | "data" | "status" | "manualSearch"
+  "features" | "data" | "status" | "rowsKey" | "manualSearch"
 > {
   data: readonly TData[] | undefined;
   queryState?: DataTableQueryState<TConfig> & {
@@ -161,7 +161,7 @@ function useDataGrid<
     ...query.options,
     status: getDataTableStatus({
       hasData: dataProp !== undefined,
-      isFetching: query.isRequesting,
+      isFetching: query.isRequesting || query.isAwaitingSend,
       hasError,
     }),
   };
@@ -181,6 +181,7 @@ function useDataGrid<
     data: dataProp,
     pendingData: pendingEdit?.to,
     rowsKey: query.rowsKey,
+    isFetching,
     isSettled: !query.isRequesting && !query.isAwaitingSend,
     hasError,
     getRowId: gridProps.getRowId,
@@ -866,6 +867,7 @@ function useDataGrid<
   >(() => {
     return {
       ...stableProps,
+      rowsKey,
       onCellScroll: (cell) =>
         revealCell(cell, { shouldFocus: false, shouldScroll: true }),
       onCellFocus: (cell) => focusCellElement(cell),
@@ -903,6 +905,7 @@ function useDataGrid<
     };
   }, [
     stableProps,
+    rowsKey,
     propsRef,
     messagesRef,
     revealCell,

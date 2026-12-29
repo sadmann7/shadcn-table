@@ -60,6 +60,17 @@ test("an open editor keeps its text while rows arrive", async ({ page }) => {
   await expect(cell).toHaveText("Still typing here");
 });
 
+test("keeps an edit made while a page is loading", async ({ page }) => {
+  await scrollToEnd(page);
+  const cell = bodyRow(page, 198).locator('[aria-colindex="2"]');
+  await cell.click();
+  await page.keyboard.type("Edited");
+  await page.keyboard.press("Enter");
+  await expect(cell).toHaveText("Edited");
+  await expect(bodyRow(page, 201)).toBeAttached({ timeout: 5000 });
+  await expect(cell).toHaveText("Edited");
+});
+
 function bodyRow(page: Page, rowNumber: number) {
   return page.locator(
     `[role=row][aria-rowindex="${rowNumber + 1}"]:has([aria-colindex])`,

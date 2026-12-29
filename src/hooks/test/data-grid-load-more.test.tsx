@@ -251,6 +251,30 @@ describe.each([
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
     });
 
+    it("starts over for rows of a new sort that need no wait", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      await grid.reject(0);
+
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ data: getTricks(500, 5) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("stops at a failure when the app counts page loads as fetching", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      grid.setProps({ isFetching: true });
+      await grid.reject(0);
+      grid.setProps({ isFetching: false });
+
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+      expect(getLoadMoreRow()?.textContent).toContain(
+        "Couldn't load more rows",
+      );
+    });
+
     it("keeps an open editor and its text while rows arrive", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
