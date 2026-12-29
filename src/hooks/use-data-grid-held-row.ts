@@ -6,6 +6,8 @@ const MAX_PASS_COUNT = 5;
 
 type GetRowId<TData> = (row: TData, index: number) => string;
 
+type RowValues = Record<string, unknown>;
+
 interface ActiveRow {
   rowId: string;
   editingColumnId: string | null;
@@ -207,10 +209,8 @@ function getHeldValues<TData>(
   columnId: string | null,
 ): TData {
   if (!columnId) return row;
-  const values: Record<string, unknown> = { ...row };
-  const originalValues: Record<string, unknown> = { ...original };
-  const value = originalValues[columnId];
-  return Object.is(values[columnId], value)
+  const value = (original as RowValues)[columnId];
+  return Object.is((row as RowValues)[columnId], value)
     ? row
     : { ...row, [columnId]: value };
 }
