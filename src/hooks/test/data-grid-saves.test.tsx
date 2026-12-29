@@ -14,11 +14,15 @@ import type {
   SaveResult,
 } from "@/lib/data-grid-types";
 
-import { DataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
+import { DataGrid as BaseDataGrid } from "@/registry/bases/base/components/data-grid/data-grid";
+import { useDataGrid as useBaseDataGrid } from "@/registry/bases/base/hooks/use-data-grid";
+import { DataGrid as RadixDataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
 import {
-  useDataGrid,
   type UseDataGridProps,
+  useDataGrid as useRadixDataGrid,
 } from "@/registry/bases/radix/hooks/use-data-grid";
+import { DataGrid as UiSdkDataGrid } from "@/registry/bases/ui-sdk/components/data-grid/data-grid";
+import { useDataGrid as useUiSdkDataGrid } from "@/registry/bases/ui-sdk/hooks/use-data-grid";
 
 interface Skater {
   id: string;
@@ -56,7 +60,20 @@ vi.mock("sonner", () => ({
   }),
 }));
 
-describe("saveChanges", () => {
+type Options = Partial<UseDataGridProps<Skater>>;
+
+const columns: ColumnDef<DataGridFeatures, Skater>[] = [
+  { id: "name", accessorKey: "name", meta: { variant: "text" } },
+  { id: "notes", accessorKey: "notes", meta: { variant: "long-text" } },
+];
+
+const bases = [
+  ["radix", RadixDataGrid, useRadixDataGrid],
+  ["base", BaseDataGrid, useBaseDataGrid],
+  ["ui-sdk", UiSdkDataGrid, useUiSdkDataGrid],
+] as const;
+
+describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, 800, 360),
@@ -479,94 +496,88 @@ describe("saveChanges", () => {
     await grid.reject();
     expect(screen.getByRole("textbox")).toHaveProperty("value", "taller");
   });
-});
 
-type Options = Partial<UseDataGridProps<Skater>>;
+  async function renderGrid(options: Options = {}) {
+    const saves: {
+      details: SaveDetails<Skater>;
+      resolve: (result: SaveResult | void) => void;
+      reject: (error: Error) => void;
+    }[] = [];
+    const current: {
+      grid?: ReturnType<typeof useRadixDataGrid<Skater>>;
+      setData?: (data: Skater[]) => void;
+    } = {};
 
-const columns: ColumnDef<DataGridFeatures, Skater>[] = [
-  { id: "name", accessorKey: "name", meta: { variant: "text" } },
-  { id: "notes", accessorKey: "notes", meta: { variant: "long-text" } },
-];
-
-async function renderGrid(options: Options = {}) {
-  const saves: {
-    details: SaveDetails<Skater>;
-    resolve: (result: SaveResult | void) => void;
-    reject: (error: Error) => void;
-  }[] = [];
-  const current: {
-    grid?: ReturnType<typeof useDataGrid<Skater>>;
-    setData?: (data: Skater[]) => void;
-  } = {};
-
-  function Grid() {
-    const [data, setData] = React.useState(skaters);
-    const { onDataChange } = options;
-    const grid = useDataGrid<Skater>({
-      data,
-      columns,
-      getRowId: (row) => row.id,
-      saveChanges: (details) =>
-        new Promise<SaveResult | void>((resolve, reject) => {
-          saves.push({ details, resolve, reject });
+    function Grid() {
+      const [data, setData] = React.useState(skaters);
+      const { onDataChange } = options;
+      const grid = useDataGrid<Skater>({
+        data,
+        columns,
+        getRowId: (row) => row.id,
+        saveChanges: (details) =>
+          new Promise<SaveResult | void>((resolve, reject) => {
+            saves.push({ details, resolve, reject });
+          }),
+        ...options,
+        ...(onDataChange && {
+          onDataChange: (nextData, details) => {
+            setData(nextData);
+            onDataChange(nextData, details);
+          },
         }),
-      ...options,
-      ...(onDataChange && {
-        onDataChange: (nextData, details) => {
-          setData(nextData);
-          onDataChange(nextData, details);
-        },
-      }),
-    });
-    React.useLayoutEffect(() => {
-      Object.assign(current, { grid, setData });
-    }, [grid]);
-    const { table, ...props } = grid;
-    return (
-      <>
-        <output aria-label="Save">
-          {table.getIsSaving() ? "Saving" : "Saved"}
-        </output>
-        <DataGrid {...props} table={table} />
-      </>
-    );
-  }
-  render(<Grid />);
-  await act(() => vi.dynamicImportSettled());
-  const getTable = () => {
-    if (!current.grid) throw new Error("The grid didn't render.");
-    return current.grid.table;
-  };
+      });
+      React.useLayoutEffect(() => {
+        Object.assign(current, { grid, setData });
+      }, [grid]);
+      const { table, ...props } = grid;
+      return (
+        <>
+          <output aria-label="Save">
+            {table.getIsSaving() ? "Saving" : "Saved"}
+          </output>
+          <DataGrid {...props} table={table} />
+        </>
+      );
+    }
+    render(<Grid />);
+    await act(() => vi.dynamicImportSettled());
+    const getTable = () => {
+      if (!current.grid) throw new Error("The grid didn't render.");
+      return current.grid.table;
+    };
 
-  const getCell = (rowId: string, columnId: string) =>
-    getTable()
-      .getRow(rowId)
-      .getAllCells()
-      .find((cell) => cell.column.id === columnId);
-
-  return {
-    saves,
-    getTable,
-    getCell,
-    setData: (data: Skater[]) => act(() => current.setData?.(data)),
-    getRowIds: () =>
+    const getCell = (rowId: string, columnId: string) =>
       getTable()
-        .getCoreRowModel()
-        .rows.map(({ id }) => id),
-    getName: (rowId: string) => getTable().getRow(rowId).original.name,
-    edit: (rowId: string, value: string, columnId = "name") =>
-      act(() => getCell(rowId, columnId)?.setValue(value)),
-    resolve: (cellErrors?: CellError[]) =>
-      act(async () => saves.shift()?.resolve(cellErrors && { cellErrors })),
-    resolveWith: (result: object) =>
-      act(async () => saves.shift()?.resolve(result)),
-    reject: () => act(async () => saves.shift()?.reject(new Error("Offline"))),
-    retry: () =>
-      act(() => {
-        const action = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
-        if (action && typeof action === "object" && "onClick" in action) {
-          action.onClick({} as React.MouseEvent<HTMLButtonElement>);
-        }
-      }),
-  };
-}
+        .getRow(rowId)
+        .getAllCells()
+        .find((cell) => cell.column.id === columnId);
+
+    return {
+      saves,
+      getTable,
+      getCell,
+      setData: (data: Skater[]) => act(() => current.setData?.(data)),
+      getRowIds: () =>
+        getTable()
+          .getCoreRowModel()
+          .rows.map(({ id }) => id),
+      getName: (rowId: string) => getTable().getRow(rowId).original.name,
+      edit: (rowId: string, value: string, columnId = "name") =>
+        act(() => getCell(rowId, columnId)?.setValue(value)),
+      resolve: (cellErrors?: CellError[]) =>
+        act(async () => saves.shift()?.resolve(cellErrors && { cellErrors })),
+      resolveWith: (result: object) =>
+        act(async () => saves.shift()?.resolve(result)),
+      reject: () =>
+        act(async () => saves.shift()?.reject(new Error("Offline"))),
+      retry: () =>
+        act(() => {
+          const action = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
+          if (action && typeof action === "object" && "onClick" in action) {
+            action.onClick({} as React.MouseEvent<HTMLButtonElement>);
+          }
+        }),
+    };
+  }
+});
