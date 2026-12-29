@@ -21,7 +21,7 @@ export const DATA_GRID_DOCS_URL = `${DOCS_URL}/data-grid`;
 export const WHEN_TO_USE = `## When to use which
 
 - **Data table**: read-mostly lists such as admin pages, task lists and search results. It keeps pagination, sorting and filters in the URL, so a server can query only the rows it needs, and it also runs on rows already on the client. Pick it when rows are viewed, filtered and acted on in bulk, not edited cell by cell.
-- **Data grid**: spreadsheet-like editing of rows held on the client. It virtualizes rows and columns, so it stays fast with hundreds of thousands of rows, and supports keyboard navigation, cell selection, copy and paste, undo and redo, and inline cell editors. Pick it when people edit values in place.`;
+- **Data grid**: spreadsheet-like editing. It works on rows held on the client, or sorts, filters and searches them on a server. It virtualizes rows and columns, so it stays fast with hundreds of thousands of rows, and supports keyboard navigation, cell selection, copy and paste, undo and redo, and inline cell editors. Pick it when people edit values in place.`;
 
 export const INSTALL = `## Install
 
@@ -75,6 +75,34 @@ ${LINKS}`,
     body: `${WHEN_TO_USE}
 
 ${INSTALL}
+
+## Sort, filter and search on a server
+
+Pass \`queryState\`, the same object the [data table](${SITE_URL}/data-table-query) takes, and load the rows for its \`query\`:
+
+\`\`\`tsx
+const queryState = useDataTableUrlState(tasksTableConfig);
+const tasks = useQuery({
+  queryKey: ["tasks", queryState.query],
+  queryFn: ({ signal }) => fetchTasks(queryState.query, { signal }),
+  placeholderData: keepPreviousData,
+});
+const dataGrid = useDataGrid({
+  queryState,
+  columns,
+  data: tasks.data,
+  isFetching: tasks.isFetching,
+  error: tasks.error,
+  onRetry: () => void tasks.refetch(),
+  getRowId: (row) => row.id,
+});
+\`\`\`
+
+- Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
+- Pass \`getRowId\`. An edited row then stays in place until focus leaves it, and an open editor stays open whatever rows arrive.
+- The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
+- With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
+- The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.
 
 ${LINKS}`,
   },

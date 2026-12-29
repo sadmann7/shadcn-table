@@ -24,25 +24,6 @@ const VALUES: Record<FilterVariant, FilterValue["value"]> = {
   select: "a",
 };
 
-function getFilterValue(
-  variant: FilterVariant,
-  operator: FilterOperator,
-): FilterValue {
-  if (["isEmpty", "isNotEmpty", "isTrue", "isFalse"].includes(operator)) {
-    return { operator };
-  }
-  if (operator === "isAnyOf" || operator === "isNoneOf") {
-    return { operator, value: ["a", "b"] };
-  }
-  const value = VALUES[variant];
-  if (operator !== "isBetween") return { operator, value };
-  return {
-    operator,
-    value,
-    endValue: variant === "number" ? 9 : "2026-05-08",
-  };
-}
-
 describe("data grid query", () => {
   it.each(FILTER_VARIANTS)(
     "keeps every %s filter the grid offers through the query",
@@ -117,3 +98,22 @@ describe("data grid query", () => {
     ]);
   });
 });
+
+function getFilterValue(
+  variant: FilterVariant,
+  operator: FilterOperator,
+): FilterValue {
+  if (["isEmpty", "isNotEmpty", "isTrue", "isFalse"].includes(operator)) {
+    return { operator };
+  }
+  if (operator === "isAnyOf" || operator === "isNoneOf") {
+    return { operator, value: ["a", "b"] };
+  }
+  const value = VALUES[variant];
+  if (operator !== "isBetween") return { operator, value };
+  return {
+    operator,
+    value,
+    endValue: variant === "number" ? 9 : "2026-05-08",
+  };
+}
