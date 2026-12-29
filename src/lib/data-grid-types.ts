@@ -155,7 +155,8 @@ export type DataChangeReason =
   | "add-rows"
   | "delete-rows"
   | "undo"
-  | "redo";
+  | "redo"
+  | "save-failed";
 
 export interface DataChangeDetails<TData = unknown> {
   reason: DataChangeReason;
