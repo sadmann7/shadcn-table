@@ -26,6 +26,7 @@ interface Trick {
   id: string;
   name: string;
   notes: string;
+  tip?: { text: string };
 }
 
 const tricks: Trick[] = Array.from({ length: 50 }, (_, index) => ({
@@ -37,6 +38,7 @@ const tricks: Trick[] = Array.from({ length: 50 }, (_, index) => ({
 const columns: ColumnDef<DataGridFeatures, Trick>[] = [
   { id: "name", accessorKey: "name" },
   { id: "notes", accessorKey: "notes", meta: { variant: "long-text" } },
+  { id: "tip_text", accessorKey: "tip.text", meta: { variant: "long-text" } },
 ];
 
 const config = createDataTableConfig<Trick>()({
@@ -636,19 +638,55 @@ describe.each([
     });
   });
 
-  it("applies a sort whose rows were there already", async () => {
+  it("keeps its place after a sort whose rows were there already", () => {
     const grid = renderGrid();
     const dataGrid = screen.getByRole("grid");
-    dataGrid.scrollTop = 900;
     grid.setQuery({ sorting: byNameDesc });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(dataGrid.scrollTop).toBe(0);
-
+    grid.focus("3");
+    grid.edit("3", "Zebra");
     dataGrid.scrollTop = 900;
+    grid.respond({
+      data: tricks.map((trick) =>
+        trick.id === "3" ? { ...trick, name: "Zebra" } : trick,
+      ),
+    });
+    expect(dataGrid.scrollTop).toBe(900);
+
     grid.respond({
       data: [...tricks, { id: "51", name: "Casper", notes: "" }],
     });
     expect(dataGrid.scrollTop).toBe(900);
+  });
+
+  it("waits for the rows of an app that doesn't say it's loading", async () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    grid.focus("3");
+    grid.edit("3", "Zebra");
+    dataGrid.scrollTop = 900;
+    grid.setQuery({ sorting: byNameDesc });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(dataGrid.scrollTop).toBe(900);
+
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(0);
+    expect(grid.getRowIds()[47]).toBe("3");
+  });
+
+  it("keeps the text of an open editor in a nested column", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "tip_text");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Half typed" },
+    });
+    grid.respond({
+      data: tricks.map((trick) => ({ ...trick, tip: { text: "Theirs" } })),
+    });
+
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
+      "Half typed",
+    );
   });
 
   it("shows the latest rows after a while in a hidden tab", () => {

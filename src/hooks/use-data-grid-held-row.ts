@@ -34,7 +34,6 @@ interface UseDataGridHeldRowOptions<TData> {
   rowsKey: string;
   isFetching: boolean;
   isSettled: boolean;
-  isPending: boolean;
   hasError: boolean;
   getRowId: GetRowId<TData> | undefined;
   getActiveRow: () => ActiveRow | null;
@@ -47,7 +46,6 @@ export function useDataGridHeldRow<TData extends RowData>({
   rowsKey,
   isFetching,
   isSettled,
-  isPending,
   hasError,
   getRowId,
   getActiveRow,
@@ -70,15 +68,17 @@ export function useDataGridHeldRow<TData extends RowData>({
   const isChanged =
     passCount < MAX_PASS_COUNT && !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
+  const editedData = pendingData ?? shown.data;
   // Cached rows can show long before their refresh ends.
   const isReplaced =
     isChanged &&
     data !== undefined &&
-    !pendingData &&
-    getFirstRowId(data, getRowId) !== getFirstRowId(shown.data, getRowId);
+    getFirstRowId(data, getRowId) !== getFirstRowId(editedData, getRowId);
+  const isAnswer =
+    shown.isFetched ||
+    (isNewKey && isChanged && !getIsContinued(data, editedData, getRowId));
   const isNewQuery =
-    isNewKey &&
-    (isReplaced || (isSettled && !hasError && (isChanged || shown.isFetched)));
+    isNewKey && (isReplaced || (isSettled && !hasError && isAnswer));
   const isFetched = isNewKey && !isNewQuery && (shown.isFetched || isFetching);
   if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
@@ -104,17 +104,6 @@ export function useDataGridHeldRow<TData extends RowData>({
   } else if (isEnabled && isFetched !== shown.isFetched) {
     setShown({ ...shown, isFetched });
   }
-
-  // A request for the new query starts by now, or its rows were there already.
-  const isUnfetched =
-    isEnabled && isNewKey && isSettled && !isPending && !hasError && !isFetched;
-  React.useEffect(() => {
-    if (!isUnfetched) return;
-    const timer = setTimeout(() => {
-      setShown((current) => ({ ...current, isFetched: true, passCount: 0 }));
-    });
-    return () => clearTimeout(timer);
-  }, [isUnfetched]);
 
   function onEditorClose() {
     if (!committedRef.current.heldRow?.editingColumnId) return;
@@ -168,6 +157,24 @@ function getIsSameRows<TData>(
   );
 }
 
+function getIsContinued<TData>(
+  rows: readonly TData[] | undefined,
+  previousRows: readonly TData[] | undefined,
+  getRowId: GetRowId<TData> | undefined,
+) {
+  if (!rows || !previousRows || !getRowId) return false;
+  return (
+    rows.length >= previousRows.length &&
+    previousRows.every((previousRow, index) => {
+      const row = rows[index];
+      return (
+        row !== undefined &&
+        getRowId(row, index) === getRowId(previousRow, index)
+      );
+    })
+  );
+}
+
 function getHeldRow<TData>(
   { rowId, editingColumnId }: ActiveRow,
   rows: readonly TData[] | undefined,
@@ -209,6 +216,7 @@ function getHeldValues<TData>(
   columnId: string | null,
 ): TData {
   if (!columnId) return row;
+  if (!(columnId in (original as RowValues))) return original;
   const value = (original as RowValues)[columnId];
   return Object.is((row as RowValues)[columnId], value)
     ? row

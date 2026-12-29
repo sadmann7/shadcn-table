@@ -183,7 +183,6 @@ function useDataGrid<
     rowsKey: query.rowsKey,
     isFetching,
     isSettled: !query.isRequesting && !query.isAwaitingSend,
-    isPending: query.isPending,
     hasError,
     getRowId: gridProps.getRowId,
     getActiveRow: () => {
