@@ -252,6 +252,7 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(grid.getTable().getCellErrors()).toEqual([
       { rowId: "2", columnId: "name", message: "Taken" },
     ]);
+    await screen.findByText("Couldn't save the cell: Taken");
     expect(toast.error).not.toHaveBeenCalled();
 
     act(() => void grid.getTable().undo());

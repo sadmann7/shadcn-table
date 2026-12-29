@@ -5,7 +5,9 @@ test.beforeEach(async ({ page }) => {
   await expect(getCell(page, 1, "name")).toContainText("1");
 });
 
-test("undoes a failed save and retries it", async ({ page }) => {
+test("undoes a failed save and retries it from the keyboard", async ({
+  page,
+}) => {
   const cell = getCell(page, 1, "name");
   const before = await cell.innerText();
   await page.getByRole("switch", { name: "Fail the next save" }).click();
@@ -17,7 +19,11 @@ test("undoes a failed save and retries it", async ({ page }) => {
   await expect(page.getByText("Couldn't save 1 change")).toBeVisible();
   await expect(cell).toHaveText(before);
 
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Retry" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(cell).toHaveText("Rodney");
   await expect(page.getByText("All changes saved")).toBeVisible();
   await expect(cell).toHaveText("Rodney");

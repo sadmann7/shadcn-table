@@ -9,10 +9,13 @@ import { toast } from "sonner";
 import type { DataGridFeatures, SaveFailure } from "@/lib/data-grid-features";
 import type { DataGridSaves } from "@/lib/data-grid-saves";
 
+import { announce, type DataGridMessages } from "@/lib/data-grid-announcer";
+
 export function useDataGridSaves<TData extends RowData>(
   tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>,
   data: readonly TData[],
   isEnabled: boolean,
+  messagesRef: React.RefObject<Required<DataGridMessages>>,
 ) {
   const [saves, setSaves] = React.useState<DataGridSaves | null>(null);
   const toastIdRef = React.useRef<string | number>(undefined);
@@ -28,8 +31,10 @@ export function useDataGridSaves<TData extends RowData>(
         toastIdRef.current = undefined;
       },
       onFail: (failure) => toastSaveFailure(failure, toastIdRef),
+      onRefuse: (cellErrors) =>
+        announce(messagesRef.current.cellsRefused(cellErrors)),
     });
-  }, [tableRef, data, isEnabled]);
+  }, [tableRef, data, isEnabled, messagesRef]);
 
   return React.useMemo(() => saves?.getData(data) ?? data, [saves, data]);
 }

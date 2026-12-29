@@ -602,6 +602,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     });
     revertHistory(table, store, unsaved);
     flagPasteCellErrors(table, cellErrors, new Set());
+    if (cellErrors.length > 0) store.savesConnection?.onRefuse(cellErrors);
     if (!isRejected) return;
 
     for (const { changes } of failedSaves) {

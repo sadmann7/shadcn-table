@@ -132,6 +132,8 @@ export function DataGridCell<TData extends RowData>({
       }
 
       if (!isFocused || readOnly) return;
+      // Sonner moves focus to its toasts with Alt+T.
+      if (event.altKey && event.code === "KeyT") return;
 
       const isPrintable =
         event.key.length === 1 && !event.ctrlKey && !event.metaKey;

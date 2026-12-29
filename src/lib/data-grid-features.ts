@@ -197,6 +197,7 @@ interface SavesConnection {
   data: readonly RowData[];
   onLoad: (saves: DataGridSaves) => void;
   onFail: (failure: SaveFailure) => void;
+  onRefuse: (cellErrors: CellError[]) => void;
 }
 
 interface Table_DataGridData<TData extends RowData> {

@@ -135,12 +135,6 @@ function useDataGrid<TData extends RowData>({
   const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
   const tableRef = React.useRef<Table<DataGridFeatures, TData>>(null);
-  const dataWithSaves = useDataGridSaves(
-    tableRef,
-    dataProp,
-    !!props.saveChanges,
-  );
-  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataWithSaves;
   const rowVirtualizerRef =
     React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const columnVirtualizerRef =
@@ -164,6 +158,13 @@ function useDataGrid<TData extends RowData>({
     ...defaultDataGridMessages,
     ...messages,
   });
+  const dataWithSaves = useDataGridSaves(
+    tableRef,
+    dataProp,
+    !!props.saveChanges,
+    messagesRef,
+  );
+  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataWithSaves;
   const gridViewRef = React.useRef<{
     rows: { id: string }[];
     viewKey: string;
