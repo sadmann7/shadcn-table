@@ -314,8 +314,6 @@ export type FilterOperator =
   | SelectFilterOperator
   | BooleanFilterOperator;
 
-export type DataGridStatus = "idle" | "loading" | "refreshing" | "error";
-
 export interface FilterValue {
   operator: FilterOperator;
   value?: string | number | string[];
