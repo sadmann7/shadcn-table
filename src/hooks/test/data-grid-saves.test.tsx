@@ -232,6 +232,39 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(grid.getRowIds()).toContain("4");
   });
 
+  it.each([[[]], [skaters.slice(0, 1)]])(
+    "keeps failed new rows of an empty table the app keeps (%#)",
+    async (initialData) => {
+      let reported: Skater[] = [];
+      const grid = await renderGrid(
+        {
+          onDataChange: (data) => {
+            reported = data;
+            grid.setData(data);
+          },
+        },
+        initialData,
+      );
+      if (initialData.length > 0) {
+        act(() => grid.getTable().deleteRows(["1"]));
+      }
+      for (const id of ["4", "5", "6"]) {
+        act(
+          () => void grid.getTable().addRows([{ id, name: "Bob", notes: "" }]),
+        );
+      }
+      expect(reported.map(({ id }) => id)).toEqual(["4", "5", "6"]);
+      if (initialData.length > 0) await grid.resolve();
+      await grid.reject();
+      await grid.resolve();
+      grid.setData([{ id: "5", name: "Bob", notes: "" }]);
+      expect(grid.getRowIds()).toEqual(["5", "6"]);
+      grid.retry();
+      expect(grid.getRowIds()).toHaveLength(3);
+      expect(grid.getRowIds()).toContain("4");
+    },
+  );
+
   it("brings a failed delete back on a page kept by the app", async () => {
     let reported: Skater[] = [];
     const grid = await renderGrid({

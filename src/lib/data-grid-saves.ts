@@ -169,9 +169,12 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     for (const edit of getEdits()) {
       if (others.includes(edit.view)) edit.view = view;
     }
+    if (match && nextData === store.reported?.data) {
+      if (nextData.length === 0) view.isLoaded = false;
+      return;
+    }
     if (nextData.length === 0) return;
     view.isLoaded = true;
-    if (match && nextData === store.reported?.data) return;
     for (const [index, row] of nextData.entries()) {
       view.rowIds.add(table.getRowId(row, index));
     }
@@ -265,7 +268,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function add(recorded: RecordedSave) {
     const next = createSave(table, recorded);
-    if (data.length === 0) {
+    if (!view.isLoaded || data.length === 0) {
       for (const rowId of next.added.keys()) view.rowIds.add(rowId);
     }
     const rowIds = new Set([
