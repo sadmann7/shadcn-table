@@ -170,7 +170,7 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(grid.getName("1")).toBe("Rodney");
   });
 
-  it("doesn't retry an undo or an empty page's row on another page", async () => {
+  it("doesn't retry an undo on another page", async () => {
     const grid = await renderGrid();
     act(() => grid.getTable().deleteRows(["1"]));
     await grid.resolve();
@@ -179,16 +179,73 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     await grid.reject();
     grid.retry();
     expect(grid.getRowIds()).toEqual(["9"]);
+  });
 
-    const emptyGrid = await renderGrid({}, []);
+  it("keeps a row added before the first rows load", async () => {
+    const grid = await renderGrid({}, []);
     act(
-      () =>
-        void emptyGrid.getTable().addRows([{ id: "4", name: "", notes: "" }]),
+      () => void grid.getTable().addRows([{ id: "4", name: "Bob", notes: "" }]),
     );
-    emptyGrid.setData([{ id: "9", name: "Page 2", notes: "" }]);
-    await emptyGrid.reject();
-    emptyGrid.retry();
-    expect(emptyGrid.getRowIds()).toEqual(["9"]);
+    grid.setData(skaters);
+    expect(grid.getRowIds()).toEqual(["4", "1", "2", "3"]);
+    await grid.reject();
+    expect(grid.getRowIds()).toEqual(["1", "2", "3"]);
+    grid.retry();
+    expect(grid.getRowIds()).toEqual(["4", "1", "2", "3"]);
+  });
+
+  it("keeps a waiting new row when an emptied table gets rows again", async () => {
+    const [tony] = skaters;
+    const add = (id: string) =>
+      act(() => void grid.getTable().addRows([{ id, name: "Bob", notes: "" }]));
+    const grid = await renderGrid({}, tony ? [tony] : []);
+    act(() => grid.getTable().deleteRows(["1"]));
+    await grid.resolve();
+    grid.setData([]);
+    add("4");
+    add("5");
+    await grid.resolve();
+    grid.setData([{ id: "4", name: "Bob", notes: "" }]);
+    expect(grid.getRowIds()).toEqual(["4", "5"]);
+    await grid.reject();
+    grid.retry();
+    expect(grid.getRowIds()).toEqual(["4", "5"]);
+  });
+
+  it("keeps a new row through several filters", async () => {
+    const other = { id: "9", name: "Page 2", notes: "" };
+    const grid = await renderGrid();
+    act(
+      () => void grid.getTable().addRows([{ id: "4", name: "Bob", notes: "" }]),
+    );
+    for (const id of ["1", "2"]) {
+      grid.setData(skaters.filter((skater) => skater.id === id));
+      expect(grid.getRowIds()).toEqual([id, "4"]);
+    }
+    grid.setData([other]);
+    expect(grid.getRowIds()).toEqual(["9"]);
+    grid.edit("9", "Rodney");
+    grid.setData([...skaters, other]);
+    expect(grid.getRowIds()).toContain("4");
+    await grid.reject();
+    grid.retry();
+    expect(grid.getRowIds()).toContain("4");
+  });
+
+  it("brings a failed delete back on a page kept by the app", async () => {
+    let reported: Skater[] = [];
+    const grid = await renderGrid({
+      onDataChange: (data) => {
+        reported = data;
+      },
+    });
+    act(() => grid.getTable().deleteRows(["1"]));
+    const pageOne = reported;
+    grid.setData(pageOne);
+    grid.setData([{ id: "9", name: "Page 2", notes: "" }]);
+    grid.setData(pageOne);
+    await grid.reject();
+    expect(reported.map(({ id }) => id)).toEqual(["1", "2", "3"]);
   });
 
   it("sends a waiting edit through the function it was made with", async () => {
