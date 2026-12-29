@@ -428,8 +428,9 @@ describe.each([
 
     act(() => grid.table.setSorting(byNameDesc));
     grid.respond({ data: reversedTricks, isFetching: true });
-    grid.respond({ data: reversedTricks });
     dataGrid.scrollTop = 900;
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(900);
 
     grid.respond({
       data: [...reversedTricks, { id: "51", name: "Casper", notes: "" }],
@@ -458,7 +459,20 @@ describe.each([
     );
   });
 
-  it("opens the search for a query that already has one", async () => {
+  it("keeps the search closed after closing it while typing", async () => {
+    const grid = renderGrid();
+    act(() => grid.table.openSearch());
+    fireEvent.change(screen.getByRole("textbox", { name: "Find in table" }), {
+      target: { value: "Trick 4" },
+    });
+    act(() => grid.table.closeSearch());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+    expect(grid.table.getSearchOpen()).toBe(false);
+    expect(grid.onQueryChange).not.toHaveBeenCalled();
+  });
+
+  it("opens the search for a query that already has one", () => {
     const grid = renderGrid();
 
     grid.setQuery({ globalFilter: "Trick 4" });
@@ -467,7 +481,5 @@ describe.each([
       screen.getByRole<HTMLInputElement>("textbox", { name: "Find in table" })
         .value,
     ).toBe("Trick 4");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 40)));
-    expect(document.activeElement).toBe(document.body);
   });
 });

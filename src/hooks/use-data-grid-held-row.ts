@@ -56,8 +56,12 @@ export function useDataGridHeldRow<TData extends RowData>({
 
   const isChanged = !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
+  // Cached rows can show long before their refresh ends.
+  const isReplaced = isChanged && !pendingData && data?.[0] !== shown.data?.[0];
   const isNewQuery =
-    isNewKey && isSettled && (isChanged || (shown.isFetched && !hasError));
+    isNewKey &&
+    (isReplaced ||
+      (isSettled && (isChanged || (shown.isFetched && !hasError))));
   const isFetched = isNewKey && !isNewQuery && (shown.isFetched || isFetching);
   if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
