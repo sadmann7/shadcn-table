@@ -33,6 +33,7 @@ interface UseDataGridQueryOptions<
   columns: readonly ColumnDef<DataGridFeatures, TData>[];
   isFetching: boolean;
   enableSearch: boolean | undefined;
+  batchUpdateDelay: number | undefined;
   state: Partial<TableState<DataGridFeatures>> | undefined;
   initialState: Partial<TableState<DataGridFeatures>> | undefined;
 }
@@ -50,6 +51,7 @@ export function useDataGridQuery<
   columns: columnsProp,
   isFetching,
   enableSearch,
+  batchUpdateDelay,
   state: stateProp,
   initialState: initialStateProp,
 }: UseDataGridQueryOptions<TData, TConfig>) {
@@ -126,6 +128,8 @@ export function useDataGridQuery<
       manualSorting: true,
       manualFiltering: true,
       manualSearch,
+      // An edit has to be reported before other rows can replace its row.
+      batchUpdateDelay: batchUpdateDelay ?? 0,
       onSortingChange: (updater: Updater<SortingState>) => {
         const latest = getLatestQuery(query);
         updateQuery(query, {

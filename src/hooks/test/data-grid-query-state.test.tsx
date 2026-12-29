@@ -11,6 +11,7 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { DataChangeDetails } from "@/lib/data-grid-types";
 import type { DataTableQuery } from "@/lib/data-table-types";
 
 import { createDataTableConfig } from "@/lib/data-table-config";
@@ -43,7 +44,11 @@ const config = createDataTableConfig<Trick>()({
   enableGlobalFilter: true,
 });
 
-const byNameDesc = [{ id: "name", desc: true }];
+const reversedTricks = [...tricks].sort((a, b) => Number(b.id) - Number(a.id));
+
+const byNameDesc: typeof config.defaultQuery.sorting = [
+  { id: "name", desc: true },
+];
 
 interface Server {
   data: Trick[] | undefined;
@@ -71,7 +76,8 @@ describe.each([
 
   function renderGrid(initial: Server = { data: tricks }) {
     const onQueryChange = vi.fn<(query: DataTableQuery) => void>();
-    const onDataChange = vi.fn<(data: Trick[]) => void>();
+    const onDataChange =
+      vi.fn<(data: Trick[], details: DataChangeDetails<Trick>) => void>();
     const onRetry = vi.fn();
     const grid: {
       table?: ReturnType<typeof useDataGrid<Trick>>["table"];
@@ -156,7 +162,7 @@ describe.each([
     expect(grid.table.atoms.sorting.get()).toEqual(byNameDesc);
     expect(grid.getRowIds()).toEqual(tricks.map((trick) => trick.id));
 
-    grid.respond({ data: tricks.toReversed() });
+    grid.respond({ data: reversedTricks });
 
     expect(grid.getRowIds()[0]).toBe("50");
   });
@@ -277,6 +283,47 @@ describe.each([
     expect(grid.getRowIds()).not.toContain("3");
   });
 
+  it("lets an edited row go when the app has no copy of it to update", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.edit("3", "Zebra");
+    grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
+    grid.edit("3", "Zebra crossing");
+
+    act(() => grid.table.setFocusedCell("1", "name"));
+
+    expect(grid.getRowIds()).toEqual(
+      tricks.filter((trick) => trick.id !== "3").map((trick) => trick.id),
+    );
+  });
+
+  it("reports an edit made just before its row goes away", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "notes");
+    grid.respond({ data: tricks.slice(10) });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Last words" },
+    });
+    act(() => {
+      fireEvent.blur(screen.getByRole("textbox"));
+      grid.table.setFocusedCell("20", "name");
+    });
+
+    expect(grid.getRowIds()).not.toContain("3");
+    expect(grid.onDataChange.mock.lastCall?.[1].changes).toEqual([
+      expect.objectContaining({ rowId: "3", newValue: "Last words" }),
+    ]);
+  });
+
+  it("keeps the rows when loading others fails", () => {
+    const grid = renderGrid();
+
+    grid.respond({ data: undefined, error: new Error("The server is down.") });
+
+    expect(grid.getRowIds()).toHaveLength(tricks.length);
+  });
+
   it("lets a deleted row go right after an edit", () => {
     const grid = renderGrid();
     grid.focus("3");
@@ -292,7 +339,7 @@ describe.each([
     const grid = renderGrid();
     grid.focus("3");
 
-    grid.respond({ data: tricks.toReversed() });
+    grid.respond({ data: reversedTricks });
 
     expect(grid.getRowIds()[47]).toBe("3");
     expect(grid.getFocusedRowId()).toBe("3");
@@ -308,9 +355,10 @@ describe.each([
     grid.setQuery({ sorting: byNameDesc });
 
     grid.respond({
-      data: tricks
-        .toReversed()
-        .map((trick) => ({ ...trick, notes: "From someone else" })),
+      data: reversedTricks.map((trick) => ({
+        ...trick,
+        notes: "From someone else",
+      })),
     });
 
     expect(grid.getRowIds()[2]).toBe("3");

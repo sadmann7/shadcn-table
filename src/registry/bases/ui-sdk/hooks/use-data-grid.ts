@@ -145,11 +145,13 @@ function useDataGrid<
   messages,
   ...gridProps
 }: UseDataGridProps<TData, TConfig>) {
+  const hasError = gridProps.error !== undefined && gridProps.error !== null;
   const query = useDataGridQuery({
     queryState,
     columns: columnsProp,
     isFetching,
     enableSearch: gridProps.enableSearch,
+    batchUpdateDelay: gridProps.batchUpdateDelay,
     state: gridProps.state,
     initialState: gridProps.initialState,
   });
@@ -160,7 +162,7 @@ function useDataGrid<
     status: getDataTableStatus({
       hasData: dataProp !== undefined,
       isFetching: query.isRequesting,
-      hasError: gridProps.error !== undefined && gridProps.error !== null,
+      hasError,
     }),
   };
   const [pendingEdit, setPendingEdit] = React.useState<{
@@ -180,6 +182,7 @@ function useDataGrid<
     pendingData: pendingEdit?.to,
     rowsKey: query.rowsKey,
     isSettled: !query.isRequesting && !query.isAwaitingSend,
+    hasError,
     getRowId: gridProps.getRowId,
     getActiveRow: () => {
       const editingCell = tableRef.current?.getEditingCell();
@@ -321,7 +324,11 @@ function useDataGrid<
 
   const leaveEditedRow = React.useCallback(() => {
     editedRowIdRef.current = null;
-    heldRowHandlersRef.current.onRowLeave();
+    const placeRow = heldRowHandlersRef.current.onRowLeave();
+    if (!placeRow) return;
+    tableRef.current?.commitCellUpdates();
+    editedRowIdRef.current = null;
+    setPendingEdit((edit) => edit && { ...edit, to: placeRow(edit.to) });
   }, [heldRowHandlersRef]);
 
   const getRowIdAtDisplayIndex = React.useCallback(

@@ -28,6 +28,7 @@ interface UseDataGridHeldRowOptions<TData> {
   pendingData: readonly TData[] | undefined;
   rowsKey: string;
   isSettled: boolean;
+  hasError: boolean;
   getRowId: GetRowId<TData> | undefined;
   getActiveRow: () => ActiveRow | null;
 }
@@ -38,6 +39,7 @@ export function useDataGridHeldRow<TData extends RowData>({
   pendingData,
   rowsKey,
   isSettled,
+  hasError,
   getRowId,
   getActiveRow,
 }: UseDataGridHeldRowOptions<TData>) {
@@ -50,8 +52,8 @@ export function useDataGridHeldRow<TData extends RowData>({
 
   if (isEnabled && data !== shown.data) {
     const activeRow = getRowId ? getActiveRow() : null;
-    // The rows stay while an editor is open and the next ones load.
-    if (data !== undefined || !activeRow?.isEditing) {
+    // A failed load keeps the rows, and so does an editor left open.
+    if (data !== undefined || !(hasError || activeRow?.isEditing)) {
       const isNewQuery = isSettled && rowsKey !== shown.rowsKey;
       const heldRow =
         activeRow && (activeRow.isEditing || !isNewQuery)
@@ -84,10 +86,20 @@ export function useDataGridHeldRow<TData extends RowData>({
   }
 
   function onRowLeave() {
-    if (!heldRowRef.current) return;
+    const heldRow = heldRowRef.current;
+    if (!heldRow) return null;
     setShown((current) =>
       getShownRows({ ...current, heldRow: null }, getRowId),
     );
+    const { rowId } = heldRow;
+    const index = getRowIndex(shown.data, rowId, getRowId);
+    return (rows: TData[]) => {
+      const row = rows[getRowIndex(rows, rowId, getRowId)];
+      const isInData = index !== -1 && row !== undefined;
+      const otherRows = getOtherRows(rows, rowId, getRowId);
+      if (isInData) otherRows.splice(index, 0, row);
+      return otherRows;
+    };
   }
 
   return {
@@ -122,9 +134,18 @@ function getShownRows<TData>(
   if (dataIndex === index && data[index] === row) {
     return { ...shown, rows: data };
   }
-  const rows = data.filter((_, itemIndex) => itemIndex !== dataIndex);
+  const rows = getOtherRows(data, heldRow.rowId, getRowId);
   rows.splice(index, 0, row);
   return { ...shown, rows };
+}
+
+function getOtherRows<TData>(
+  rows: readonly TData[],
+  rowId: string,
+  getRowId: GetRowId<TData> | undefined,
+) {
+  const rowIndex = getRowIndex(rows, rowId, getRowId);
+  return rows.filter((_, index) => index !== rowIndex);
 }
 
 function getRowIndex<TData>(
