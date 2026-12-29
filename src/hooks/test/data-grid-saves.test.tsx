@@ -265,6 +265,29 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     },
   );
 
+  it.each([false, true])(
+    "keeps a page the app emptied out of the next page (new row: %s)",
+    async (hasNewRow) => {
+      const grid = await renderGrid({
+        onDataChange: (data) => grid.setData(data),
+      });
+      act(() => grid.getTable().deleteRows(["1", "2", "3"]));
+      if (hasNewRow) {
+        act(
+          () =>
+            void grid.getTable().addRows([{ id: "4", name: "Bob", notes: "" }]),
+        );
+      }
+      grid.setData([{ id: "9", name: "Page 2", notes: "" }]);
+      await grid.reject();
+      if (hasNewRow) await grid.reject();
+      expect(grid.getRowIds()).toEqual(["9"]);
+      grid.retry();
+      expect(grid.getRowIds()).toEqual(["9"]);
+      expect(grid.saves).toHaveLength(0);
+    },
+  );
+
   it("brings a failed delete back on a page kept by the app", async () => {
     let reported: Skater[] = [];
     const grid = await renderGrid({

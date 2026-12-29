@@ -50,6 +50,7 @@ interface PlacedRow {
 interface View {
   rowIds: Set<string>;
   isLoaded: boolean;
+  isEmptied: boolean;
 }
 
 interface Save {
@@ -93,7 +94,7 @@ export type DataGridSaves = ReturnType<typeof createSaves>;
 export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   let saves: QueuedSave[] = [];
   let data: readonly RowData[] = [];
-  let view: View = { rowIds: new Set(), isLoaded: false };
+  let view: View = { rowIds: new Set(), isLoaded: false, isEmptied: false };
   let failedSaves: QueuedSave[] = [];
   let heldSave: QueuedSave | null = null;
   let holdCount = 0;
@@ -162,7 +163,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function updateView(nextData: readonly RowData[]) {
     const [match, ...others] = getViews(nextData);
-    view = match ?? { rowIds: new Set(), isLoaded: false };
+    view = match ?? { rowIds: new Set(), isLoaded: false, isEmptied: false };
     for (const other of others) {
       for (const rowId of other.rowIds) view.rowIds.add(rowId);
     }
@@ -170,11 +171,12 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       if (others.includes(edit.view)) edit.view = view;
     }
     if (match && nextData === store.reported?.data) {
-      if (nextData.length === 0) view.isLoaded = false;
+      if (nextData.length === 0) view.isEmptied = true;
       return;
     }
     if (nextData.length === 0) return;
     view.isLoaded = true;
+    view.isEmptied = false;
     for (const [index, row] of nextData.entries()) {
       view.rowIds.add(table.getRowId(row, index));
     }
@@ -268,7 +270,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function add(recorded: RecordedSave) {
     const next = createSave(table, recorded);
-    if (!view.isLoaded || data.length === 0) {
+    if (!view.isLoaded || view.isEmptied || data.length === 0) {
       for (const rowId of next.added.keys()) view.rowIds.add(rowId);
     }
     const rowIds = new Set([
