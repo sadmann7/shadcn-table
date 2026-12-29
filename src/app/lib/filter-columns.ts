@@ -48,6 +48,16 @@ export function filterColumns<T extends Table>({
           ? notIlike(column, `%${escapeLike(filter.value)}%`)
           : undefined;
 
+      case "startsWith":
+        return filter.variant === "text" && typeof filter.value === "string"
+          ? ilike(column, `${escapeLike(filter.value)}%`)
+          : undefined;
+
+      case "endsWith":
+        return filter.variant === "text" && typeof filter.value === "string"
+          ? ilike(column, `%${escapeLike(filter.value)}`)
+          : undefined;
+
       case "eq":
         if (column.dataType === "boolean" && typeof filter.value === "string") {
           return eq(column, filter.value === "true");

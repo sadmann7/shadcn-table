@@ -1,0 +1,137 @@
+import type { RowData } from "@tanstack/react-table";
+
+import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
+import * as React from "react";
+
+type GetRowId<TData> = (row: TData, index: number) => string;
+
+interface ActiveRow {
+  rowId: string;
+  isEditing: boolean;
+}
+
+interface HeldRow<TData> extends ActiveRow {
+  index: number;
+  original: TData;
+}
+
+interface ShownRows<TData> {
+  data: readonly TData[] | undefined;
+  rows: readonly TData[] | undefined;
+  rowsKey: string;
+  heldRow: HeldRow<TData> | null;
+}
+
+interface UseDataGridHeldRowOptions<TData> {
+  isEnabled: boolean;
+  data: readonly TData[] | undefined;
+  pendingData: readonly TData[] | undefined;
+  rowsKey: string;
+  isSettled: boolean;
+  getRowId: GetRowId<TData> | undefined;
+  getActiveRow: () => ActiveRow | null;
+}
+
+export function useDataGridHeldRow<TData extends RowData>({
+  isEnabled,
+  data,
+  pendingData,
+  rowsKey,
+  isSettled,
+  getRowId,
+  getActiveRow,
+}: UseDataGridHeldRowOptions<TData>) {
+  const [shown, setShown] = React.useState<ShownRows<TData>>({
+    data,
+    rows: data,
+    rowsKey,
+    heldRow: null,
+  });
+
+  if (isEnabled && data !== shown.data) {
+    const activeRow = getRowId ? getActiveRow() : null;
+    // The rows stay while an editor is open and the next ones load.
+    if (data !== undefined || !activeRow?.isEditing) {
+      const isNewQuery = isSettled && rowsKey !== shown.rowsKey;
+      const heldRow =
+        activeRow && (activeRow.isEditing || !isNewQuery)
+          ? getHeldRow(activeRow, pendingData ?? shown.rows, getRowId)
+          : null;
+      setShown(
+        getShownRows(
+          { data, rowsKey: isNewQuery ? rowsKey : shown.rowsKey, heldRow },
+          getRowId,
+        ),
+      );
+    }
+  }
+
+  const heldRowRef = React.useRef(shown.heldRow);
+  useIsoLayoutEffect(() => {
+    heldRowRef.current = shown.heldRow;
+  });
+
+  function onEditorClose() {
+    if (!heldRowRef.current?.isEditing) return;
+    setShown((current) =>
+      current.heldRow
+        ? getShownRows(
+            { ...current, heldRow: { ...current.heldRow, isEditing: false } },
+            getRowId,
+          )
+        : current,
+    );
+  }
+
+  function onRowLeave() {
+    if (!heldRowRef.current) return;
+    setShown((current) =>
+      getShownRows({ ...current, heldRow: null }, getRowId),
+    );
+  }
+
+  return {
+    rows: isEnabled ? shown.rows : data,
+    rowsKey: shown.rowsKey,
+    onEditorClose,
+    onRowLeave,
+  };
+}
+
+function getHeldRow<TData>(
+  { rowId, isEditing }: ActiveRow,
+  rows: readonly TData[] | undefined,
+  getRowId: GetRowId<TData> | undefined,
+): HeldRow<TData> | null {
+  const index = getRowIndex(rows, rowId, getRowId);
+  const original = rows?.[index];
+  return original === undefined ? null : { rowId, isEditing, index, original };
+}
+
+function getShownRows<TData>(
+  shown: Omit<ShownRows<TData>, "rows">,
+  getRowId: GetRowId<TData> | undefined,
+): ShownRows<TData> {
+  const { data, heldRow } = shown;
+  if (!data || !heldRow) return { ...shown, rows: data };
+
+  const { index, original, isEditing } = heldRow;
+  const dataIndex = getRowIndex(data, heldRow.rowId, getRowId);
+  // An open editor keeps the values it started from.
+  const row = isEditing ? original : (data[dataIndex] ?? original);
+  if (dataIndex === index && data[index] === row) {
+    return { ...shown, rows: data };
+  }
+  const rows = data.filter((_, itemIndex) => itemIndex !== dataIndex);
+  rows.splice(index, 0, row);
+  return { ...shown, rows };
+}
+
+function getRowIndex<TData>(
+  rows: readonly TData[] | undefined,
+  rowId: string,
+  getRowId: GetRowId<TData> | undefined,
+) {
+  if (!rows || !getRowId) return -1;
+  return rows.findIndex((row, index) => getRowId(row, index) === rowId);
+}

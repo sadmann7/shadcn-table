@@ -246,6 +246,10 @@ function getIsVariantOperator(
   variant: FilterVariant,
   operator: FilterOperator,
 ) {
+  // Only the data grid's filter menu offers these.
+  if (operator === "startsWith" || operator === "endsWith") {
+    return variant === "text";
+  }
   return getFilterOperators(variant).some(
     (option) => option.value === operator,
   );

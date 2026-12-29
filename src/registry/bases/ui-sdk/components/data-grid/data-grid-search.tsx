@@ -2,6 +2,8 @@
 
 import type { ReactTable, RowData } from "@tanstack/react-table";
 
+import { ownerDocument } from "@base-ui/utils/owner";
+import { activeElement } from "@base-ui/utils/shadowDom";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
@@ -25,6 +27,11 @@ export function DataGridSearch<TData extends RowData>({
         searchQuery: state.searchQuery,
         matchIndex: state.searchMatchIndex,
         matchCount: table.getSearchMatches().length,
+        rowCount: table.options.manualSearch
+          ? table.getRowModel().rows.length
+          : 0,
+        isSearching:
+          !!table.options.manualSearch && table.options.status === "refreshing",
       })}
     >
       {(searchState) => (
@@ -41,6 +48,8 @@ interface DataGridSearchContentProps<
   searchQuery: string;
   matchIndex: number;
   matchCount: number;
+  rowCount: number;
+  isSearching: boolean;
 }
 
 const DataGridSearchContent = React.memo(
@@ -52,7 +61,12 @@ const DataGridSearchContent = React.memo(
     if (!next.searchOpen) return true;
 
     return (
-      prev.matchIndex === next.matchIndex && prev.matchCount === next.matchCount
+      prev.matchIndex === next.matchIndex &&
+      prev.matchCount === next.matchCount &&
+      prev.rowCount === next.rowCount &&
+      prev.isSearching === next.isSearching &&
+      (!next.table.options.manualSearch ||
+        prev.searchQuery === next.searchQuery)
     );
   },
 ) as typeof DataGridSearchContentImpl;
@@ -63,6 +77,8 @@ function DataGridSearchContentImpl<TData extends RowData>({
   searchQuery,
   matchIndex,
   matchCount,
+  rowCount,
+  isSearching,
 }: DataGridSearchContentProps<TData>) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
@@ -98,6 +114,16 @@ function DataGridSearchContentImpl<TData extends RowData>({
 
     return () => document.removeEventListener("keydown", onEscape);
   }, [searchOpen, table]);
+
+  const manualSearch = table.options.manualSearch;
+  React.useEffect(() => {
+    if (!manualSearch) return;
+    if (searchQuery && !table.getSearchOpen()) table.openSearch();
+    const input = inputRef.current;
+    if (!input || activeElement(ownerDocument(input)) === input) return;
+    input.value = searchQuery;
+    setHasQuery(searchQuery.length > 0);
+  }, [manualSearch, searchQuery, table]);
 
   const debouncedSearch = useDebouncedCallback((query: string) => {
     table.setSearchQuery(query);
@@ -228,8 +254,12 @@ function DataGridSearchContentImpl<TData extends RowData>({
         role="status"
         className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
       >
-        {matchCount > 0 ? (
+        {isSearching && hasQuery ? (
+          <span>Searching…</span>
+        ) : matchCount > 0 ? (
           <span>{`${matchIndex + 1} of ${matchCount}`}</span>
+        ) : hasQuery && rowCount > 0 ? (
+          <span>{`${rowCount.toLocaleString()} ${rowCount === 1 ? "row" : "rows"} found`}</span>
         ) : hasQuery ? (
           <span>No results</span>
         ) : (

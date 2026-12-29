@@ -1,0 +1,385 @@
+import type { ColumnDef } from "@tanstack/react-table";
+
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { DataTableQuery } from "@/lib/data-table-types";
+
+import { createDataTableConfig } from "@/lib/data-table-config";
+import { DataGrid as BaseDataGrid } from "@/registry/bases/base/components/data-grid/data-grid";
+import { useDataGrid as useBaseDataGrid } from "@/registry/bases/base/hooks/use-data-grid";
+import { DataGrid as RadixDataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
+import { useDataGrid as useRadixDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
+import { DataGrid as UiSdkDataGrid } from "@/registry/bases/ui-sdk/components/data-grid/data-grid";
+import { useDataGrid as useUiSdkDataGrid } from "@/registry/bases/ui-sdk/hooks/use-data-grid";
+
+interface Trick {
+  id: string;
+  name: string;
+  notes: string;
+}
+
+const tricks: Trick[] = Array.from({ length: 50 }, (_, index) => ({
+  id: String(index + 1),
+  name: `Trick ${index + 1}`,
+  notes: `Notes ${index + 1}`,
+}));
+
+const columns: ColumnDef<DataGridFeatures, Trick>[] = [
+  { id: "name", accessorKey: "name" },
+  { id: "notes", accessorKey: "notes", meta: { variant: "long-text" } },
+];
+
+const config = createDataTableConfig<Trick>()({
+  columns: { name: { variant: "text" }, notes: {} },
+  enableGlobalFilter: true,
+});
+
+const byNameDesc = [{ id: "name", desc: true }];
+
+interface Server {
+  data: Trick[] | undefined;
+  isFetching?: boolean;
+  error?: Error | null;
+}
+
+describe.each([
+  ["radix", RadixDataGrid, useRadixDataGrid],
+  ["base", BaseDataGrid, useBaseDataGrid],
+  ["ui-sdk", UiSdkDataGrid, useUiSdkDataGrid],
+])("a %s grid with a query on the server", (_base, DataGrid, useDataGrid) => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 0, 800, 360),
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function renderGrid(initial: Server = { data: tricks }) {
+    const onQueryChange = vi.fn<(query: DataTableQuery) => void>();
+    const onDataChange = vi.fn<(data: Trick[]) => void>();
+    const onRetry = vi.fn();
+    const grid: {
+      table?: ReturnType<typeof useDataGrid<Trick>>["table"];
+      respond?: (server: Server) => void;
+      setQuery?: (query: Partial<typeof config.defaultQuery>) => void;
+    } = {};
+
+    function Grid() {
+      const [server, setServer] = React.useState(initial);
+      const [query, setQuery] = React.useState(config.defaultQuery);
+      const dataGrid = useDataGrid({
+        ...server,
+        columns,
+        getRowId: (row) => row.id,
+        enableSearch: true,
+        onDataChange,
+        onRetry,
+        queryState: {
+          config,
+          query,
+          onQueryChange: (next) => {
+            onQueryChange(next);
+            setQuery(next);
+            setServer((current) => ({ ...current, isFetching: true }));
+          },
+        },
+      });
+      Object.assign(grid, {
+        table: dataGrid.table,
+        respond: setServer,
+        setQuery: (patch: Partial<typeof config.defaultQuery>) =>
+          setQuery((current) => ({ ...current, ...patch })),
+      });
+      return (
+        <>
+          <button>Outside</button>
+          <DataGrid {...dataGrid} />
+        </>
+      );
+    }
+    const { container } = render(<Grid />);
+    const table = grid.table;
+    if (!table) throw new Error("The grid didn't render");
+
+    return {
+      table,
+      container,
+      onQueryChange,
+      onDataChange,
+      onRetry,
+      respond: (server: Server) =>
+        act(() => grid.respond?.({ isFetching: false, ...server })),
+      setQuery: (patch: Partial<typeof config.defaultQuery>) =>
+        act(() => grid.setQuery?.(patch)),
+      focus: (rowId: string) => {
+        act(() => screen.getByRole("grid").focus());
+        act(() => table.setFocusedCell(rowId, "name"));
+      },
+      startEditing: (rowId: string, columnId: string) =>
+        act(() =>
+          table.getRow(rowId).getAllCellsByColumnId()[columnId]?.startEditing(),
+        ),
+      edit: (rowId: string, name: string) => {
+        act(() => {
+          table.updateCells({ rowId, columnId: "name", value: name });
+          table.commitCellUpdates();
+        });
+      },
+      getRowIds: () => table.getRowModel().rows.map((row) => row.id),
+      getFocusedRowId: () => table.getFocusedCell()?.row.id,
+    };
+  }
+
+  it("asks for a sort and keeps the rows in place until the answer", () => {
+    const grid = renderGrid();
+
+    act(() => grid.table.setSorting(byNameDesc));
+
+    expect(grid.onQueryChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sorting: byNameDesc, page: 1 }),
+    );
+    expect(grid.table.atoms.sorting.get()).toEqual(byNameDesc);
+    expect(grid.getRowIds()).toEqual(tricks.map((trick) => trick.id));
+
+    grid.respond({ data: tricks.toReversed() });
+
+    expect(grid.getRowIds()[0]).toBe("50");
+  });
+
+  it("sends the last sort when two come before the answer", () => {
+    const grid = renderGrid();
+
+    act(() => grid.table.setSorting(byNameDesc));
+    act(() => grid.table.setSorting([{ id: "notes", desc: false }]));
+
+    expect(grid.onQueryChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sorting: [{ id: "notes", desc: false }] }),
+    );
+    expect(grid.table.atoms.sorting.get()).toEqual([
+      { id: "notes", desc: false },
+    ]);
+  });
+
+  it("sends a filter once it has a value", () => {
+    const grid = renderGrid();
+
+    act(() =>
+      grid.table.setColumnFilters([
+        { id: "name", value: { operator: "contains", value: "" } },
+      ]),
+    );
+    expect(grid.onQueryChange).not.toHaveBeenCalled();
+    expect(grid.table.atoms.columnFilters.get()).toHaveLength(1);
+
+    act(() =>
+      grid.table.setColumnFilters([
+        { id: "name", value: { operator: "startsWith", value: "Tr" } },
+      ]),
+    );
+    expect(grid.onQueryChange.mock.lastCall?.[0].filters).toEqual([
+      expect.objectContaining({
+        id: "name",
+        operator: "startsWith",
+        value: "Tr",
+        variant: "text",
+      }),
+    ]);
+  });
+
+  it("shows a filter changed outside the grid", () => {
+    const grid = renderGrid();
+
+    grid.setQuery({
+      filters: [
+        {
+          id: "name",
+          operator: "iLike",
+          value: "9",
+          variant: "text",
+          filterId: "name",
+        },
+      ],
+    });
+
+    expect(grid.table.atoms.columnFilters.get()).toEqual([
+      { id: "name", value: { operator: "contains", value: "9" } },
+    ]);
+  });
+
+  it("shows a skeleton until the first rows arrive", () => {
+    const grid = renderGrid({ data: undefined, isFetching: true });
+    const getSkeletonCount = () =>
+      grid.container.querySelectorAll('[data-slot="data-grid-skeleton-row"]')
+        .length;
+
+    expect(getSkeletonCount()).toBeGreaterThan(0);
+    grid.respond({ data: tricks });
+    expect(getSkeletonCount()).toBe(0);
+  });
+
+  it("shows a failure, keeps the rows and tries again", () => {
+    const grid = renderGrid();
+
+    grid.respond({ data: tricks, error: new Error("The server is down.") });
+    expect(screen.getByRole("alert").textContent).toBe("The server is down.");
+    expect(grid.getRowIds()).toHaveLength(tricks.length);
+
+    act(() => screen.getByRole("button", { name: "Retry" }).focus());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(grid.onRetry).toHaveBeenCalledOnce();
+    expect(screen.getByRole("grid").contains(document.activeElement)).toBe(
+      true,
+    );
+  });
+
+  it("keeps an edited row in place until focus leaves it", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.edit("3", "Zebra");
+    const [first, second, third, ...rest] = tricks;
+    if (!first || !second || !third) throw new Error("Rows are missing");
+
+    grid.respond({
+      data: [first, second, ...rest, { ...third, name: "Zebra" }],
+    });
+    expect(grid.getRowIds()[2]).toBe("3");
+
+    act(() => grid.table.setFocusedCell("1", "name"));
+    expect(grid.getRowIds().at(-1)).toBe("3");
+    expect(grid.getFocusedRowId()).toBe("1");
+  });
+
+  it("keeps an edited row that no longer matches until focus leaves the grid", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.edit("3", "Zebra");
+
+    grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
+    expect(grid.getRowIds()[2]).toBe("3");
+
+    act(() => screen.getByRole("button", { name: "Outside" }).focus());
+    expect(grid.getRowIds()).not.toContain("3");
+  });
+
+  it("lets a deleted row go right after an edit", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.edit("3", "Zebra");
+    act(() => grid.table.deleteRows(["3"]));
+
+    grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
+
+    expect(grid.getRowIds()).not.toContain("3");
+  });
+
+  it("moves a focused row that wasn't edited", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+
+    grid.respond({ data: tricks.toReversed() });
+
+    expect(grid.getRowIds()[47]).toBe("3");
+    expect(grid.getFocusedRowId()).toBe("3");
+  });
+
+  it("keeps an open editor and its text when newly sorted rows arrive", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "notes");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Half typed" },
+    });
+    grid.setQuery({ sorting: byNameDesc });
+
+    grid.respond({
+      data: tricks
+        .toReversed()
+        .map((trick) => ({ ...trick, notes: "From someone else" })),
+    });
+
+    expect(grid.getRowIds()[2]).toBe("3");
+    expect(grid.getRowIds()[0]).toBe("50");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
+      "Half typed",
+    );
+  });
+
+  it("keeps an open editor when its row leaves the results", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "notes");
+
+    grid.respond({ data: undefined, isFetching: true });
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    grid.respond({ data: tricks.slice(10) });
+
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(grid.getRowIds()[2]).toBe("3");
+  });
+
+  it("starts at the first row when a new sort replaces the rows", () => {
+    const grid = renderGrid();
+    grid.focus("30");
+    screen.getByRole("grid").scrollTop = 900;
+    act(() => grid.table.setSorting(byNameDesc));
+
+    grid.respond({
+      data: tricks.map((trick) => ({ ...trick, id: `new-${trick.id}` })),
+    });
+
+    expect(grid.getFocusedRowId()).toBe("new-1");
+    expect(screen.getByRole("grid").scrollTop).toBe(0);
+  });
+
+  it("searches on the server and goes to the first match in the answer", async () => {
+    const grid = renderGrid();
+    act(() => grid.table.openSearch());
+    fireEvent.change(screen.getByRole("textbox", { name: "Find in table" }), {
+      target: { value: "Trick 4" },
+    });
+    await waitFor(() =>
+      expect(grid.onQueryChange).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ globalFilter: "Trick 4" }),
+      ),
+    );
+    expect(screen.getByText("Searching…")).toBeTruthy();
+    expect(grid.getFocusedRowId()).toBeUndefined();
+
+    grid.respond({
+      data: tricks.filter((trick) => trick.name.includes("Trick 4")),
+    });
+
+    expect(grid.getFocusedRowId()).toBe("4");
+    expect(screen.getByText("1 of 11")).toBeTruthy();
+
+    act(() => grid.table.closeSearch());
+    expect(grid.onQueryChange.mock.lastCall?.[0].globalFilter).toBe("");
+  });
+
+  it("opens the search for a query that already has one", () => {
+    const grid = renderGrid();
+
+    grid.setQuery({ globalFilter: "Trick 4" });
+
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Find in table" })
+        .value,
+    ).toBe("Trick 4");
+  });
+});

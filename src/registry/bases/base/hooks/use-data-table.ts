@@ -48,6 +48,7 @@ import {
   asFilterItems,
   DEFAULT_PAGE_SIZE_OPTIONS,
   getActiveFilters,
+  getDataTableStatus,
 } from "@/lib/data-table-utils";
 
 // Vite apps have no Node types.
@@ -411,23 +412,6 @@ function useDataTable<
   });
 
   return { table };
-}
-
-interface DataTableStatusInput {
-  hasData: boolean;
-  isFetching: boolean;
-  hasError: boolean;
-}
-
-function getDataTableStatus({
-  hasData,
-  isFetching,
-  hasError,
-}: DataTableStatusInput): DataTableStatus {
-  if (hasError && !isFetching) return "error";
-  if (!hasData) return "loading";
-  if (isFetching) return "refreshing";
-  return "idle";
 }
 
 function getUnknownTotalPageCount(

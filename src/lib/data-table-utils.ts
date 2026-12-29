@@ -5,6 +5,7 @@ import type {
   RowData,
   SortingState,
   Table,
+  TableFeatures,
 } from "@tanstack/react-table";
 
 import { clamp } from "@base-ui/utils/clamp";
@@ -15,6 +16,7 @@ import type {
   ColumnNumberOptions,
   ColumnSelectOption,
   DataTableColumnMeta,
+  DataTableStatus,
   FilterOperator,
   FilterOperatorOption,
   FilterVariant,
@@ -33,6 +35,8 @@ export const FILTER_VARIANTS = [
 export const FILTER_OPERATORS = {
   iLike: "ilike",
   notILike: "not.ilike",
+  startsWith: "startswith",
+  endsWith: "endswith",
   eq: "eq",
   ne: "neq",
   inArray: "in",
@@ -120,9 +124,10 @@ const UNBOUNDED_RANGE: [number, number] = [-Infinity, Infinity];
 const DATA_TABLE_SELECTOR = '[data-slot="data-table"]';
 const POPOVER_SELECTOR = '[role="dialog"], [role="listbox"], [role="menu"]';
 
-export function getColumnId<TData extends RowData>(
-  column: ColumnDef<DataTableFeatures, TData>,
-) {
+export function getColumnId<
+  TFeatures extends TableFeatures,
+  TData extends RowData,
+>(column: ColumnDef<TFeatures, TData>) {
   const accessorKey = "accessorKey" in column ? column.accessorKey : undefined;
   return (
     column.id ??
@@ -518,6 +523,23 @@ export function getResultStatusText<TData extends RowData>(
   if (rowCount === null) return `Page ${page}`;
   if (pageCount <= 1) return pluralize(rowCount, "result");
   return `${pluralize(rowCount, "result")}, page ${page}`;
+}
+
+interface DataTableStatusInput {
+  hasData: boolean;
+  isFetching: boolean;
+  hasError: boolean;
+}
+
+export function getDataTableStatus({
+  hasData,
+  isFetching,
+  hasError,
+}: DataTableStatusInput): DataTableStatus {
+  if (hasError && !isFetching) return "error";
+  if (!hasData) return "loading";
+  if (isFetching) return "refreshing";
+  return "idle";
 }
 
 export function getDataTableErrorMessage(error: unknown) {
