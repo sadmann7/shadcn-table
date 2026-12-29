@@ -58,6 +58,7 @@ ${INSTALL}
 - [Data table](${SITE_URL}/): server-side pagination, sorting and filtering.
 - [Data table with TanStack Query](${SITE_URL}/data-table-query): rows loaded in the browser, with loading, refreshing and error states.
 - [Data grid](${SITE_URL}/data-grid): editable grid with up to 500,000 rows.
+- [Data grid server](${SITE_URL}/data-grid-server): 12,000 rows loaded from a slow server on scroll.
 - [Data grid multiplayer](${SITE_URL}/data-grid-multiplayer): real-time collaboration in shared rooms.
 - [Data grid rapid](${SITE_URL}/data-grid-rapid): live market data updating many times a second.
 - [Data grid DOOM](${SITE_URL}/data-grid-doom): DOOM rendered as colored grid cells.
@@ -103,6 +104,100 @@ const dataGrid = useDataGrid({
 - The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
 - The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.
+- To load rows as people scroll instead of all at once, see [Load rows on scroll](${SITE_URL}/data-grid-server).
+
+${LINKS}`,
+  },
+  "/data-grid-server": {
+    title: "Data Grid Server",
+    description:
+      "A data grid that loads 12,000 rows from a slow server as you scroll.",
+    intro: [
+      `This page is a live demo of the ${SITE_NAME} data grid loading rows from a slow server as you scroll.`,
+    ],
+    body: `## Load rows on scroll
+
+Pass \`loadMoreRows\` while the server has more rows, and leave it out once they are all loaded. The grid calls it when the last screen of rows comes into view and waits for its promise before it asks again. With TanStack Query:
+
+\`\`\`tsx
+const queryState = useDataTableUrlState(tasksTableConfig);
+const { query } = queryState;
+const tasks = useInfiniteQuery({
+  queryKey: ["tasks", query],
+  queryFn: ({ pageParam, signal }) => fetchTasks(query, pageParam, { signal }),
+  initialPageParam: 0,
+  getNextPageParam: (page) => page.nextOffset,
+  placeholderData: keepPreviousData,
+});
+const data = React.useMemo(
+  () => tasks.data?.pages.flatMap((page) => page.rows),
+  [tasks.data],
+);
+const dataGrid = useDataGrid({
+  queryState,
+  columns,
+  data,
+  isFetching: tasks.isFetching && !tasks.isFetchingNextPage,
+  error: tasks.isFetchNextPageError ? null : tasks.error,
+  onRetry: () => void tasks.refetch(),
+  rowCount: tasks.data?.pages[0]?.rowCount,
+  loadMoreRows: tasks.hasNextPage
+    ? () => tasks.fetchNextPage({ throwOnError: true })
+    : undefined,
+  getRowId: (row) => row.id,
+});
+\`\`\`
+
+- \`throwOnError\` makes a failed page reject, and the last row then shows "Couldn't load more rows" with a Retry button.
+- \`rowCount\` is the server's total for the query. Leave it out if you don't know it.
+- Order the rows by a unique column last, such as the id, or a page can repeat or skip rows.
+- A refetch loads every page again, so set a \`staleTime\` if people scroll far.
+
+### With a server action
+
+The page renders the first rows for the query in the URL, and the action returns the ones after them. Pass \`{ shallow: false }\` so a new query renders the page again:
+
+\`\`\`tsx
+export function TasksGrid({ firstPage }: { firstPage: TasksPage }) {
+  const queryState = useDataTableUrlState(tasksTableConfig, { shallow: false });
+  const [pages, setPages] = React.useState([firstPage]);
+  const [prevFirstPage, setPrevFirstPage] = React.useState(firstPage);
+  if (firstPage !== prevFirstPage) {
+    setPrevFirstPage(firstPage);
+    setPages([firstPage]);
+  }
+  const data = React.useMemo(() => pages.flatMap((page) => page.rows), [pages]);
+  const nextOffset = pages.at(-1)?.nextOffset;
+
+  async function loadMoreRows() {
+    const page = await getTasks(queryState.query, nextOffset);
+    setPages((current) => (current === pages ? [...current, page] : current));
+  }
+
+  const dataGrid = useDataGrid({
+    queryState,
+    columns,
+    data,
+    rowCount: firstPage.rowCount,
+    loadMoreRows: nextOffset === undefined ? undefined : loadMoreRows,
+    getRowId: (row) => row.id,
+  });
+  return <DataGrid {...dataGrid} />;
+}
+\`\`\`
+
+The check in \`setPages\` drops a page that arrives after the rows changed, and the grid asks for it again.
+
+### What works on loaded rows only
+
+- Select all, copy, delete and fill. Selecting all says how many rows that is, as in "400 of 12,000 rows selected".
+- Paste. It fills the loaded rows and says how many it skipped.
+- Search, unless the config has \`enableGlobalFilter\`. It then says "in 400 loaded rows".
+- Sorting and filters without \`queryState\`. Pass it, or people sort only what they have scrolled past.
+
+[Sort, filter and search on a server](${SITE_URL}/data-grid) covers \`queryState\`.
+
+${INSTALL}
 
 ${LINKS}`,
   },
