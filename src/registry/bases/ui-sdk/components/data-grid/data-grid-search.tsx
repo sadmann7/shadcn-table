@@ -83,14 +83,20 @@ function DataGridSearchContentImpl<TData extends RowData>({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
   const [hasQuery, setHasQuery] = React.useState(searchQuery.length > 0);
+  const isOpenedByQueryRef = React.useRef(false);
+  const [isTyping, setIsTyping] = React.useState(false);
   const [prevSearchOpen, setPrevSearchOpen] = React.useState(searchOpen);
   if (searchOpen !== prevSearchOpen) {
     setPrevSearchOpen(searchOpen);
-    if (!searchOpen) setHasQuery(false);
+    if (!searchOpen) {
+      setHasQuery(false);
+      setIsTyping(false);
+    }
   }
 
   React.useEffect(() => {
     if (searchOpen) {
+      if (isOpenedByQueryRef.current) return;
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
@@ -98,6 +104,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
     }
 
     isComposingRef.current = false;
+    isOpenedByQueryRef.current = false;
   }, [searchOpen]);
 
   React.useEffect(() => {
@@ -118,7 +125,10 @@ function DataGridSearchContentImpl<TData extends RowData>({
   const manualSearch = table.options.manualSearch;
   React.useEffect(() => {
     if (!manualSearch) return;
-    if (searchQuery && !table.getSearchOpen()) table.openSearch();
+    if (searchQuery && !table.getSearchOpen()) {
+      isOpenedByQueryRef.current = true;
+      table.openSearch();
+    }
     const input = inputRef.current;
     if (!input || activeElement(ownerDocument(input)) === input) return;
     input.value = searchQuery;
@@ -126,11 +136,13 @@ function DataGridSearchContentImpl<TData extends RowData>({
   }, [manualSearch, searchQuery, table]);
 
   const debouncedSearch = useDebouncedCallback((query: string) => {
+    setIsTyping(false);
     table.setSearchQuery(query);
   }, 150);
 
   function onQueryChange(query: string) {
     setHasQuery(query.length > 0);
+    setIsTyping(true);
     debouncedSearch(query);
   }
 
@@ -254,7 +266,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
         role="status"
         className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
       >
-        {isSearching && hasQuery ? (
+        {hasQuery && (isSearching || (manualSearch && isTyping)) ? (
           <span>Searching…</span>
         ) : matchCount > 0 ? (
           <span>{`${matchIndex + 1} of ${matchCount}`}</span>

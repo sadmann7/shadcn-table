@@ -99,6 +99,7 @@ const dataGrid = useDataGrid({
 \`\`\`
 
 - Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
+- Keep \`data\` the same array until the rows change. Wrap it in \`useMemo\` if you build it from the response.
 - Pass \`getRowId\`. An edited row then stays in place until focus leaves it, and an open editor stays open whatever rows arrive.
 - The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.

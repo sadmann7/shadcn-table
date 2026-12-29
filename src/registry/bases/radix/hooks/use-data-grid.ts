@@ -161,7 +161,7 @@ function useDataGrid<
     ...query.options,
     status: getDataTableStatus({
       hasData: dataProp !== undefined,
-      isFetching: query.isRequesting,
+      isFetching: query.isRequesting || query.isAwaitingSend,
       hasError,
     }),
   };
@@ -181,6 +181,7 @@ function useDataGrid<
     data: dataProp,
     pendingData: pendingEdit?.to,
     rowsKey: query.rowsKey,
+    isFetching,
     isSettled: !query.isRequesting && !query.isAwaitingSend,
     hasError,
     getRowId: gridProps.getRowId,

@@ -19,6 +19,7 @@ interface ShownRows<TData> {
   data: readonly TData[] | undefined;
   rows: readonly TData[] | undefined;
   rowsKey: string;
+  isFetched: boolean;
   heldRow: HeldRow<TData> | null;
 }
 
@@ -27,6 +28,7 @@ interface UseDataGridHeldRowOptions<TData> {
   data: readonly TData[] | undefined;
   pendingData: readonly TData[] | undefined;
   rowsKey: string;
+  isFetching: boolean;
   isSettled: boolean;
   hasError: boolean;
   getRowId: GetRowId<TData> | undefined;
@@ -38,6 +40,7 @@ export function useDataGridHeldRow<TData extends RowData>({
   data,
   pendingData,
   rowsKey,
+  isFetching,
   isSettled,
   hasError,
   getRowId,
@@ -47,25 +50,37 @@ export function useDataGridHeldRow<TData extends RowData>({
     data,
     rows: data,
     rowsKey,
+    isFetched: false,
     heldRow: null,
   });
 
-  if (isEnabled && data !== shown.data) {
+  const isChanged = !getIsSameRows(data, shown.data);
+  const isNewKey = rowsKey !== shown.rowsKey;
+  const isNewQuery =
+    isNewKey && isSettled && (isChanged || (shown.isFetched && !hasError));
+  const isFetched = isNewKey && !isNewQuery && (shown.isFetched || isFetching);
+  if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
     // A failed load keeps the rows, and so does an editor left open.
     if (data !== undefined || !(hasError || activeRow?.isEditing)) {
-      const isNewQuery = isSettled && rowsKey !== shown.rowsKey;
       const heldRow =
         activeRow && (activeRow.isEditing || !isNewQuery)
           ? getHeldRow(activeRow, pendingData ?? shown.rows, getRowId)
           : null;
       setShown(
         getShownRows(
-          { data, rowsKey: isNewQuery ? rowsKey : shown.rowsKey, heldRow },
+          {
+            data,
+            rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
+            isFetched,
+            heldRow,
+          },
           getRowId,
         ),
       );
     }
+  } else if (isEnabled && isFetched !== shown.isFetched) {
+    setShown({ ...shown, isFetched });
   }
 
   const heldRowRef = React.useRef(shown.heldRow);
@@ -108,6 +123,17 @@ export function useDataGridHeldRow<TData extends RowData>({
     onEditorClose,
     onRowLeave,
   };
+}
+
+function getIsSameRows<TData>(
+  rows: readonly TData[] | undefined,
+  previousRows: readonly TData[] | undefined,
+) {
+  return (
+    rows === previousRows ||
+    (rows?.length === previousRows?.length &&
+      !!rows?.every((row, index) => row === previousRows?.[index]))
+  );
 }
 
 function getHeldRow<TData>(
