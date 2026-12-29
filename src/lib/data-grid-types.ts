@@ -165,6 +165,19 @@ export interface DataChangeDetails<TData = unknown> {
   removedRows: TData[];
 }
 
+export interface RowPosition {
+  rowId: string;
+  afterRowId: string | null;
+}
+
+export interface SaveDetails<TData = unknown> extends DataChangeDetails<TData> {
+  addedRowPositions: RowPosition[];
+}
+
+export interface SaveResult {
+  cellErrors?: CellError[];
+}
+
 export interface AddRowsOptions {
   afterRowId?: string;
   beforeRowId?: string;

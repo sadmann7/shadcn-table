@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
-import type { CellError, DataChangeDetails } from "@/lib/data-grid-types";
+import type { CellError, SaveDetails, SaveResult } from "@/lib/data-grid-types";
 
 import { createRandom } from "@/app/lib/random";
 import { useDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
@@ -38,6 +38,7 @@ vi.mock("sonner", () => ({
     error: vi.fn(() => 1),
     info: vi.fn(),
     success: vi.fn(),
+    dismiss: vi.fn(),
   }),
 }));
 
@@ -75,7 +76,7 @@ async function runEdits(seed: number) {
     items[Math.floor(random() * items.length)] as T;
   const server = createServer(random, 0.3);
   server.refuseRate = 0.08;
-  const grid = renderGrid(server);
+  const grid = await renderGrid(server);
   const expected = new Map<string, string>();
   const forget = (rowId: string, columnId: string, value: unknown) => {
     const key = `${rowId}/${columnId}`;
@@ -121,7 +122,13 @@ async function runEdits(seed: number) {
       grid.edit(editedIds, columnId, String(step));
     } else if (roll < 0.57) {
       const id = String(nextId++);
-      act(() => void grid.getTable().addRows([{ id, a: "new", b: "new" }]));
+      const afterRowId = random() < 0.5 ? pick(rowIds) : undefined;
+      act(
+        () =>
+          void grid
+            .getTable()
+            .addRows([{ id, a: "new", b: "new" }], { afterRowId }),
+      );
     } else if (roll < 0.62 && rowIds.length > 0) {
       const rowId = pick(rowIds);
       for (const key of getCells(rowId)) expected.delete(key);
@@ -152,14 +159,17 @@ async function runEdits(seed: number) {
     await grid.answer();
     check();
   }
-  if (mode === "query") grid.setData(server.list());
+  if (mode === "query") {
+    expect([...grid.getRows().keys()]).toEqual([...server.rows.keys()]);
+    grid.setData(server.list());
+  }
   for (const rows of lateRows) grid.setData(rows);
   check();
   expect(grid.getTable().getIsSaving()).toBe(false);
   expect(getSorted(grid.getRows())).toEqual(getSorted(server.rows));
 }
 
-function renderGrid(
+async function renderGrid(
   server: ReturnType<typeof createServer>,
   isAppOwned = false,
 ) {
@@ -174,6 +184,7 @@ function renderGrid(
     });
     return { table: grid.table, setData };
   });
+  await act(() => vi.dynamicImportSettled());
   const getTable = () => result.current.table;
   return {
     getTable,
@@ -221,13 +232,13 @@ function createServer(random: () => number, failRate: number) {
     problems,
     failRate,
     refuseRate: 0,
-    onReject: (_details: DataChangeDetails<Row>) => {},
+    onReject: (_details: SaveDetails<Row>) => {},
     onRefuse: (_rowId: string, _columnId: string, _value: unknown) => {},
     onSave: () => {},
     list: () => [...rows.values()].map((row) => ({ ...row })),
-    save: (details: DataChangeDetails<Row>) =>
-      new Promise<CellError[]>((resolve, reject) => {
-        const { changes, addedRows, removedRows } = details;
+    save: (details: SaveDetails<Row>) =>
+      new Promise<SaveResult>((resolve, reject) => {
+        const { changes, addedRows, addedRowPositions, removedRows } = details;
         const rowIds = new Set([
           ...changes.map(({ rowId }) => rowId),
           ...[...addedRows, ...removedRows].map(({ id }) => id),
@@ -239,6 +250,12 @@ function createServer(random: () => number, failRate: number) {
         for (const { rowId } of changes) {
           if (!rows.has(rowId)) problems.push(`edit to missing row ${rowId}`);
         }
+        const addedIds = new Set(addedRows.map(({ id }) => id));
+        for (const { afterRowId } of addedRowPositions) {
+          if (afterRowId === null || addedIds.has(afterRowId)) continue;
+          if (!rows.has(afterRowId))
+            problems.push(`new row after missing row ${afterRowId}`);
+        }
         answers.push(() => {
           for (const rowId of rowIds) running.delete(rowId);
           if (random() < server.failRate) {
@@ -247,7 +264,16 @@ function createServer(random: () => number, failRate: number) {
             return;
           }
           const errors: CellError[] = [];
-          for (const row of addedRows) rows.set(row.id, row);
+          for (const [index, row] of addedRows.entries()) {
+            const afterRowId = addedRowPositions[index]?.afterRowId;
+            const list = [...rows.values()];
+            const at = list.findIndex(({ id }) => id === afterRowId) + 1;
+            list.splice(at, 0, row);
+            rows.clear();
+            for (const item of list) {
+              rows.set(item.id, item);
+            }
+          }
           for (const { rowId, columnId, newValue } of changes) {
             const row = rows.get(rowId);
             if (random() < server.refuseRate) {
@@ -259,7 +285,7 @@ function createServer(random: () => number, failRate: number) {
           }
           for (const { id } of removedRows) rows.delete(id);
           server.onSave();
-          resolve(errors);
+          resolve({ cellErrors: errors });
         });
       }),
   };
@@ -274,7 +300,7 @@ async function runHistory(seed: number, isUndoneWhileSaving: boolean) {
     items[Math.floor(random() * items.length)] as T;
   const server = createServer(random, 0.35);
   const isAppOwned = seed % 2 === 0;
-  const grid = renderGrid(server, isAppOwned);
+  const grid = await renderGrid(server, isAppOwned);
   let nextId = 4;
   for (let step = 1; step <= 40; step++) {
     now += random() < 0.3 ? 100 : 1000;
@@ -286,7 +312,13 @@ async function runHistory(seed: number, isUndoneWhileSaving: boolean) {
       grid.edit(editedIds, pick(COLUMN_IDS), String(step));
     } else if (roll < 0.42) {
       const id = String(nextId++);
-      act(() => void grid.getTable().addRows([{ id, a: "new", b: "new" }]));
+      const afterRowId = random() < 0.5 ? pick(rowIds) : undefined;
+      act(
+        () =>
+          void grid
+            .getTable()
+            .addRows([{ id, a: "new", b: "new" }], { afterRowId }),
+      );
     } else if (roll < 0.47 && rowIds.length > 0) {
       act(() => grid.getTable().deleteRows([pick(rowIds)]));
     } else if (roll < 0.57 && canUndo) {

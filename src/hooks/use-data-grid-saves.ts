@@ -1,0 +1,66 @@
+"use client";
+
+import type { RowData, Table } from "@tanstack/react-table";
+
+import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
+import * as React from "react";
+import { toast } from "sonner";
+
+import type { DataGridFeatures, SaveFailure } from "@/lib/data-grid-features";
+import type { DataGridSaves } from "@/lib/data-grid-saves";
+
+export function useDataGridSaves<TData extends RowData>(
+  tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>,
+  data: readonly TData[],
+  isEnabled: boolean,
+) {
+  const [saves, setSaves] = React.useState<DataGridSaves | null>(null);
+  const toastIdRef = React.useRef<string | number>(undefined);
+
+  useIsoLayoutEffect(() => {
+    if (!isEnabled) return;
+    tableRef.current?.connectSaves({
+      data,
+      onLoad: (loadedSaves) => {
+        setSaves(loadedSaves);
+        if (toastIdRef.current === undefined) return;
+        toast.dismiss(toastIdRef.current);
+        toastIdRef.current = undefined;
+      },
+      onFail: (failure) => toastSaveFailure(failure, toastIdRef),
+    });
+  }, [tableRef, data, isEnabled]);
+
+  return React.useMemo(() => saves?.getData(data) ?? data, [saves, data]);
+}
+
+function toastSaveFailure(
+  { count, error, retry, dismiss }: SaveFailure,
+  toastIdRef: React.RefObject<string | number | undefined>,
+) {
+  const id = toast.error(
+    `Couldn't save ${count.toLocaleString()} ${count === 1 ? "change" : "changes"}`,
+    {
+      id: toastIdRef.current,
+      description: error instanceof Error ? error.message : undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: {
+        label: "Retry",
+        onClick: () => {
+          toastIdRef.current = undefined;
+          if (retry() === 0) {
+            toast.info(
+              "Nothing to retry because the cells have changed or aren't loaded",
+            );
+          }
+        },
+      },
+      onDismiss: () => {
+        if (toastIdRef.current !== id) return;
+        toastIdRef.current = undefined;
+        dismiss();
+      },
+    },
+  );
+  toastIdRef.current = id;
+}

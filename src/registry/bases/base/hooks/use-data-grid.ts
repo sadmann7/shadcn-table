@@ -35,6 +35,7 @@ import type {
 } from "@/lib/data-grid-types";
 
 import { useDataGridColumnDrag } from "@/hooks/use-data-grid-column-drag";
+import { useDataGridSaves } from "@/hooks/use-data-grid-saves";
 import {
   announce,
   type DataGridMessages,
@@ -130,11 +131,16 @@ function useDataGrid<TData extends RowData>({
   } | null>(null);
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
-  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataProp;
   const contextDir = useDirection();
   const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
   const tableRef = React.useRef<Table<DataGridFeatures, TData>>(null);
+  const dataWithSaves = useDataGridSaves(
+    tableRef,
+    dataProp,
+    !!props.saveChanges,
+  );
+  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataWithSaves;
   const rowVirtualizerRef =
     React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const columnVirtualizerRef =
@@ -2617,6 +2623,7 @@ function selectTableState(state: TableState<DataGridFeatures>) {
     columnSizing: state.columnSizing,
     columnResizing: state.columnResizing,
     undoRedo: state.undoRedo,
+    isSaving: state.isSaving,
   };
 }
 

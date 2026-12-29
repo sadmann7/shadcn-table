@@ -30,6 +30,7 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 
+import type { DataGridSaves } from "@/lib/data-grid-saves";
 import type {
   AddRowsOptions,
   CellChange,
@@ -50,6 +51,8 @@ import type {
   PasteDialogState,
   RowHeightValue,
   RowUpdate,
+  SaveDetails,
+  SaveResult,
   StartEditingOptions,
   StopEditingOptions,
   UndoRedoSkip,
@@ -65,13 +68,6 @@ import {
   patchedRows,
   rowChangeHints,
 } from "@/lib/data-grid-row-models";
-import {
-  createSaveQueue,
-  getRevertedRow,
-  type Save,
-  type SaveQueue,
-  type UnsavedChanges,
-} from "@/lib/data-grid-saves";
 import {
   formatDateTimeToString,
   getCellKey,
@@ -98,7 +94,7 @@ import {
   stringifyUnknown,
 } from "@/lib/data-grid-utils";
 
-type DataGridInstance = Table<DataGridFeatures, RowData>;
+export type DataGridInstance = Table<DataGridFeatures, RowData>;
 type DataGridColumnInstance = Column<DataGridFeatures, RowData>;
 type DataGridCellInstance = Cell<DataGridFeatures, RowData>;
 
@@ -174,10 +170,8 @@ interface TableState_DataGridData {
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   onDataChange?: (data: TData[], details: DataChangeDetails<TData>) => void;
-  /** Sends each change to the server. Reject to undo it all, or return errors for the cells it refused. */
-  saveChanges?: (
-    details: DataChangeDetails<TData>,
-  ) => Promise<CellError[] | void>;
+  /** Sends each change to the server. Reject to undo it all, or resolve with errors for the cells it refused. */
+  saveChanges?: (details: SaveDetails<TData>) => Promise<SaveResult | void>;
   batchUpdateDelay?: number;
   createRow?: (
     details: CreateRowDetails,
@@ -197,6 +191,12 @@ interface TableOptions_DataGridData<TData extends RowData> {
     rowId: string;
     columnId: string;
   }) => void | Promise<void>;
+}
+
+interface SavesConnection {
+  data: readonly RowData[];
+  onLoad: (saves: DataGridSaves) => void;
+  onFail: (failure: SaveFailure) => void;
 }
 
 interface Table_DataGridData<TData extends RowData> {
@@ -227,11 +227,7 @@ interface Table_DataGridData<TData extends RowData> {
   clearHistory: () => void;
   autoResetHistory: () => void;
   getIsSaving: () => boolean;
-  getDataWithSaves: (data: readonly TData[]) => readonly TData[];
-  setSavedData: (
-    data: readonly TData[],
-    onSaveFail: (failure: SaveFailure) => void,
-  ) => void;
+  connectSaves: (connection: SavesConnection) => void;
 }
 
 interface Cell_DataGridData {
@@ -748,12 +744,12 @@ const DEFAULT_BATCH_UPDATE_DELAY_MS = 500;
 const DEFAULT_MAX_HISTORY = 100;
 const HISTORY_MERGE_DELAY_MS = 300;
 
-interface IndexedRow {
+export interface IndexedRow {
   row: RowData;
   index: number;
 }
 
-interface HistoryEntry {
+export interface HistoryEntry {
   changes: CellChange[];
   addedRows: IndexedRow[];
   removedRows: IndexedRow[];
@@ -771,7 +767,7 @@ export interface SaveFailure {
   dismiss: () => void;
 }
 
-interface CellUpdateStore {
+export interface CellUpdateStore {
   listeners: Map<string, Map<string, CellListeners>>;
   queued: Map<string, RowValues>;
   deferred: Map<string, RowValues>;
@@ -795,10 +791,27 @@ interface CellUpdateStore {
   isFrameScheduled: boolean;
   frameHandle: ReturnType<typeof setTimeout> | number;
   commitTimer: ReturnType<typeof setTimeout> | null;
-  saveQueue: SaveQueue<HistoryEntry> | null;
-  failedSaves: Save<HistoryEntry>[];
-  onSaveFail: ((failure: SaveFailure) => void) | null;
+  saves: DataGridSaves | null;
+  savesConnection: SavesConnection | null;
+  isLoadingSaves: boolean;
+  waitingSaveSteps: ((saves: DataGridSaves) => void)[];
+  waitingChangeCount: number;
 }
+
+export const saveInternals = {
+  applyRowChanges,
+  commitCellUpdates,
+  flagPasteCellErrors,
+  getCurrentData,
+  getDataIndex,
+  getIsHistoryReason,
+  holdSaves,
+  runWithReason,
+  setIsSaving,
+  setUndoRedoState,
+  undoOrRedo,
+  updateCells,
+};
 
 const dataGridDataFeature: TableFeature = {
   getInitialState: (initialState) => ({
@@ -867,16 +880,10 @@ const dataGridDataFeature: TableFeature = {
           ),
       },
       table_undo: {
-        fn: () =>
-          holdSaves(instance, () =>
-            runWithReason(instance, "undo", () => undo(instance)),
-          ),
+        fn: () => undoOrRedo(instance, "undo"),
       },
       table_redo: {
-        fn: () =>
-          holdSaves(instance, () =>
-            runWithReason(instance, "redo", () => redo(instance)),
-          ),
+        fn: () => undoOrRedo(instance, "redo"),
       },
       table_getCanUndo: {
         fn: () =>
@@ -897,19 +904,8 @@ const dataGridDataFeature: TableFeature = {
       table_getIsSaving: {
         fn: () => instance.atoms.isSaving.get(),
       },
-      table_getDataWithSaves: {
-        fn: (data: readonly RowData[]) =>
-          getCellUpdateStore(instance).saveQueue?.getData(data) ?? data,
-      },
-      table_setSavedData: {
-        fn: (
-          data: readonly RowData[],
-          onSaveFail: (failure: SaveFailure) => void,
-        ) => {
-          const store = getCellUpdateStore(instance);
-          store.onSaveFail = onSaveFail;
-          getSaveQueue(instance, store)?.setData(data);
-        },
+      table_connectSaves: {
+        fn: (connection: SavesConnection) => connectSaves(instance, connection),
       },
     });
   },
@@ -1017,9 +1013,11 @@ function getCellUpdateStore(table: DataGridInstance) {
       isFrameScheduled: false,
       frameHandle: 0,
       commitTimer: null,
-      saveQueue: null,
-      failedSaves: [],
-      onSaveFail: null,
+      saves: null,
+      savesConnection: null,
+      isLoadingSaves: false,
+      waitingSaveSteps: [],
+      waitingChangeCount: 0,
     };
     cellUpdateStores.set(table, store);
   }
@@ -1216,8 +1214,11 @@ function commitCellUpdates(table: DataGridInstance, store: CellUpdateStore) {
       addedRowsEntry,
     );
   }
-  queueSave(table, store, {
+  recordSave(table, store, {
     changes: getIsHistoryReason(store.reason) ? changes : recordedChanges,
+    addedRows: [],
+    removedRows: [],
+    nextData,
     entry,
   });
 }
@@ -1577,7 +1578,13 @@ function applyRowChanges(
     });
     store.isHistorySealed = true;
   }
-  queueSave(table, store, { addedRows, removedRows, nextData, entry });
+  recordSave(table, store, {
+    changes: [],
+    addedRows,
+    removedRows,
+    nextData,
+    entry,
+  });
 }
 
 function deleteRows(table: DataGridInstance, rowIds: string[]) {
@@ -1626,6 +1633,17 @@ function deleteRows(table: DataGridInstance, rowIds: string[]) {
     });
   } else {
     table.resetCellSelection(true);
+  }
+}
+
+function undoOrRedo(table: DataGridInstance, reason: UndoRedoSkip["reason"]) {
+  const releaseSaves = holdSaves(table);
+  try {
+    return runWithReason(table, reason, () =>
+      reason === "undo" ? undo(table) : redo(table),
+    );
+  } finally {
+    releaseSaves();
   }
 }
 
@@ -1824,348 +1842,100 @@ function autoResetHistory(table: DataGridInstance) {
   if (getIsHistoryStale(table, getCellUpdateStore(table))) clearHistory(table);
 }
 
-interface QueuedChanges {
-  changes?: CellChange[];
-  addedRows?: IndexedRow[];
-  removedRows?: IndexedRow[];
-  nextData?: RowData[];
+export interface RecordedSave {
+  reason: DataChangeReason;
+  changes: CellChange[];
+  addedRows: IndexedRow[];
+  removedRows: IndexedRow[];
+  nextData: RowData[];
   entry: HistoryEntry | null;
 }
 
-function queueSave(
+function recordSave(
   table: DataGridInstance,
   store: CellUpdateStore,
-  {
-    changes = [],
-    addedRows = [],
-    removedRows = [],
-    nextData = [],
-    entry,
-  }: QueuedChanges,
+  recorded: Omit<RecordedSave, "reason">,
 ) {
+  const { changes, addedRows, removedRows } = recorded;
+  const count = changes.length + addedRows.length + removedRows.length;
   const reason = store.reason ?? "update-cells";
-  if (reason === "save-failed") return;
-  if (changes.length + addedRows.length + removedRows.length === 0) return;
-  const queue = getSaveQueue(table, store);
-  if (!queue) return;
-
-  const historyEntry = entry ?? store.historyEntry;
-  const addedIndexes = new Set(addedRows.map(({ index }) => index));
-  let afterRowId: string | null = null;
-  queue.add({
-    reason,
-    changes: new Map(
-      changes.map((change) => [
-        getCellKey(change.rowId, change.columnId),
-        change,
-      ]),
-    ),
-    added: new Map(
-      addedRows.map(({ row, index }) => {
-        const previousRow = nextData[index - 1];
-        if (previousRow === undefined) afterRowId = null;
-        else if (!addedIndexes.has(index - 1)) {
-          afterRowId = table.getRowId(previousRow, index - 1);
-        }
-        const createdRow = row as RowValues;
-        return [
-          table.getRowId(row, index),
-          { row: createdRow, createdRow, afterRowId },
-        ];
-      }),
-    ),
-    removed: new Map(
-      removedRows.map(({ row, index }) => [
-        table.getRowId(row, index),
-        { row, index },
-      ]),
-    ),
-    entries: new Set(historyEntry ? [historyEntry] : []),
-  });
+  if (!table.options.saveChanges || reason === "save-failed" || count === 0) {
+    return;
+  }
+  if (!store.saves) {
+    store.waitingChangeCount += count;
+    setIsSaving(table, true);
+  }
+  const entry = recorded.entry ?? store.historyEntry;
+  withSaves(table, store, (saves) => saves.add({ ...recorded, reason, entry }));
 }
 
-function getSaveQueue(table: DataGridInstance, store: CellUpdateStore) {
-  if (!table.options.saveChanges) return null;
+function withSaves(
+  table: DataGridInstance,
+  store: CellUpdateStore,
+  step: (saves: DataGridSaves) => void,
+) {
+  if (store.saves) {
+    step(store.saves);
+    return;
+  }
+  store.waitingSaveSteps.push(step);
+  void loadSaves(table, store);
+}
+
+async function loadSaves(table: DataGridInstance, store: CellUpdateStore) {
+  if (store.saves || store.isLoadingSaves) return;
+  store.isLoadingSaves = true;
+  try {
+    const { createSaves } = await import("@/lib/data-grid-saves");
+    store.saves = createSaves(table, store);
+  } catch {
+    const count = store.waitingChangeCount;
+    if (count === 0) return;
+    store.savesConnection?.onFail({
+      count,
+      error: null,
+      retry: () => {
+        void loadSaves(table, store);
+        return count;
+      },
+      dismiss: () => {},
+    });
+    return;
+  } finally {
+    store.isLoadingSaves = false;
+  }
+  store.saves.setData(store.savesConnection?.data ?? table.options.data);
+  for (const step of store.waitingSaveSteps.splice(0)) step(store.saves);
+  store.savesConnection?.onLoad(store.saves);
+}
+
+function connectSaves(table: DataGridInstance, connection: SavesConnection) {
   if (!table.options.getRowId) {
     throw new Error("saveChanges needs getRowId to tell rows apart.");
   }
-  if (!store.saveQueue) {
-    store.saveQueue = createSaveQueue<HistoryEntry>({
-      getRowId: (row, index) => table.getRowId(row, index),
-      saveChanges: (details) => table.options.saveChanges?.(details),
-      onUnsaved: (unsaved) => onUnsavedChanges(table, store, unsaved),
-      onIsSavingChange: (isSaving) => {
-        if (table.atoms.isSaving.get() === isSaving) return;
-        table.baseAtoms.isSaving.set(() => isSaving);
-      },
-    });
-  }
-  return store.saveQueue;
+  const store = getCellUpdateStore(table);
+  store.savesConnection = connection;
+  store.saves?.setData(connection.data);
+  void loadSaves(table, store);
 }
 
-function holdSaves<T>(table: DataGridInstance, fn: () => T): T {
-  const release = getSaveQueue(table, getCellUpdateStore(table))?.hold();
-  try {
-    return fn();
-  } finally {
-    release?.();
-  }
+function holdSaves(table: DataGridInstance) {
+  if (!table.options.saveChanges) return () => {};
+  const store = getCellUpdateStore(table);
+  withSaves(table, store, (saves) => saves.hold());
+  return () => withSaves(table, store, (saves) => saves.release());
 }
 
-function onUnsavedChanges(
-  table: DataGridInstance,
-  store: CellUpdateStore,
-  unsaved: UnsavedChanges<HistoryEntry>,
-) {
-  const { save, isRejected, error, cellErrors, failedChanges } = unsaved;
-
-  runWithReason(table, "save-failed", () => {
-    updateCells(
-      table,
-      unsaved.restoredCells.map((cell) => {
-        const change = save.changes.get(getCellKey(cell.rowId, cell.columnId));
-        const isAppCopyUnsaved =
-          change &&
-          table.options.onDataChange &&
-          getIsSameCellValue(cell.value, change.newValue);
-        return isAppCopyUnsaved
-          ? { ...cell, value: change.previousValue }
-          : cell;
-      }),
-      { history: false },
-    );
-    applyRowChanges(
-      table,
-      store,
-      getMissingRows(table, store, unsaved.restoredRows),
-      unsaved.removedRowIds,
-      { history: false },
-    );
-  });
-  revertHistory(table, store, unsaved);
-  flagPasteCellErrors(table, cellErrors, new Set());
-  if (!isRejected) return;
-
-  for (const { changes } of store.failedSaves) {
-    for (const { rowId, columnId } of failedChanges) {
-      changes.delete(getCellKey(rowId, columnId));
-    }
-  }
-  store.failedSaves.push(save);
-  const count = store.failedSaves.reduce(
-    (sum, { changes, added, removed }) =>
-      sum + changes.size + added.size + removed.size,
-    0,
-  );
-  if (count === 0) return;
-  store.onSaveFail?.({
-    count,
-    error,
-    retry: () => retryFailedSaves(table, store),
-    dismiss: () => {
-      store.failedSaves = [];
-    },
-  });
-}
-
-function getMissingRows(
-  table: DataGridInstance,
-  store: CellUpdateStore,
-  rows: IndexedRow[],
-) {
-  const data = getCurrentData(table, store);
-  return rows.filter(
-    ({ row, index }) =>
-      getDataIndex(table, data, table.getRowId(row, index)) === -1,
-  );
-}
-
-function revertHistory(
-  table: DataGridInstance,
-  store: CellUpdateStore,
-  {
-    save,
-    isRejected,
-    failedChanges,
-    removedRowIds,
-    queuedEntries,
-  }: UnsavedChanges<HistoryEntry>,
-) {
-  const isHistory = getIsHistoryReason(save.reason);
-  if (isHistory && !isRejected) return;
-
-  const removedRowIdSet = new Set(removedRowIds);
-  const failedByKey = new Map(
-    failedChanges.map((change) => [
-      getCellKey(change.rowId, change.columnId),
-      change,
-    ]),
-  );
-  if (isHistory) returnHistoryEntries(store, save, failedByKey);
-  const nextKeys = new Set<string>();
-  let isAfterSave = false;
-  const currentEntries = new Set([...store.undoStack, ...store.redoStack]);
-  const entries = [...new Set([...currentEntries, ...queuedEntries])].sort(
-    (a, b) => a.timestamp - b.timestamp,
-  );
-  for (const entry of entries) {
-    const isSaved = save.entries.has(entry);
-    isAfterSave ||= isSaved;
-    if (!isAfterSave || (isHistory && isSaved)) continue;
-
-    for (const removedRow of entry.removedRows) {
-      const rowId = table.getRowId(removedRow.row, removedRow.index);
-      for (const failed of failedChanges) {
-        if (failed.rowId !== rowId) continue;
-        removedRow.row = getRevertedRow(removedRow.row, failed);
-      }
-    }
-    if (!isHistory) {
-      const getIsKept = ({ row, index }: IndexedRow) => {
-        const rowId = table.getRowId(row, index);
-        return (
-          !removedRowIdSet.has(rowId) &&
-          !(isRejected && isSaved && save.removed.has(rowId))
-        );
-      };
-      entry.addedRows = entry.addedRows.filter(getIsKept);
-      entry.removedRows = entry.removedRows.filter(getIsKept);
-    }
-    if (!currentEntries.has(entry)) continue;
-    entry.changes = entry.changes.flatMap((change) => {
-      if (removedRowIdSet.has(change.rowId)) return [];
-      const key = getCellKey(change.rowId, change.columnId);
-      const failed = failedByKey.get(key);
-      if (!failed) return [change];
-
-      let { previousValue, newValue } = change;
-      if (isSaved) {
-        if (Object.is(newValue, failed.newValue)) {
-          newValue = failed.previousValue;
-        }
-      } else if (!nextKeys.has(key)) {
-        nextKeys.add(key);
-        if (Object.is(previousValue, failed.newValue)) {
-          previousValue = failed.previousValue;
-        }
-      }
-      return Object.is(previousValue, newValue)
-        ? []
-        : [{ ...change, previousValue, newValue }];
-    });
-  }
-
-  const getIsLeft = ({ changes, addedRows, removedRows }: HistoryEntry) =>
-    changes.length + addedRows.length + removedRows.length > 0;
-  store.undoStack = store.undoStack.filter(getIsLeft);
-  store.redoStack = store.redoStack.filter(getIsLeft);
-  store.isHistorySealed = true;
-  setUndoRedoState(table, store);
+function setIsSaving(table: DataGridInstance, isSaving: boolean) {
+  if (table.atoms.isSaving.get() === isSaving) return;
+  table.baseAtoms.isSaving.set(() => isSaving);
 }
 
 function getIsHistoryReason(
   reason: DataChangeReason | null,
 ): reason is UndoRedoSkip["reason"] {
   return reason === "undo" || reason === "redo";
-}
-
-function returnHistoryEntries(
-  store: CellUpdateStore,
-  { reason, entries }: Save<HistoryEntry>,
-  failedByKey: Map<string, CellChange>,
-) {
-  const isUndo = reason === "undo";
-  const from = isUndo ? store.redoStack : store.undoStack;
-  const to = isUndo ? store.undoStack : store.redoStack;
-  for (const entry of entries) {
-    const index = from.indexOf(entry);
-    if (index !== -1) from.splice(index, 1);
-    const nextIndex = to.findIndex(({ timestamp }) =>
-      isUndo ? timestamp > entry.timestamp : timestamp < entry.timestamp,
-    );
-    to.splice(nextIndex === -1 ? to.length : nextIndex, 0, entry);
-    entry.changes = entry.changes.map((change) => {
-      const failed = failedByKey.get(getCellKey(change.rowId, change.columnId));
-      if (!failed) return change;
-      const { previousValue, newValue } = failed;
-      return isUndo
-        ? { ...change, previousValue: newValue, newValue: previousValue }
-        : { ...change, previousValue, newValue };
-    });
-  }
-}
-
-function retryFailedSaves(table: DataGridInstance, store: CellUpdateStore) {
-  const saves = store.failedSaves;
-  store.failedSaves = [];
-  let count = 0;
-  for (const save of saves) {
-    count += holdSaves(table, () =>
-      runWithReason(table, save.reason, () => retrySave(table, store, save)),
-    );
-  }
-  return count;
-}
-
-function retrySave(
-  table: DataGridInstance,
-  store: CellUpdateStore,
-  { reason, changes, added, removed, entries }: Save<HistoryEntry>,
-) {
-  if (getIsHistoryReason(reason)) {
-    const stack = reason === "undo" ? store.undoStack : store.redoStack;
-    let count = 0;
-    for (const entry of entries) {
-      const index = stack.indexOf(entry);
-      if (index === -1) continue;
-      stack.splice(index, 1);
-      const { changes: recordedChanges } = entry;
-      const appliedCount = applyHistoryEntry(table, store, entry, reason);
-      if (appliedCount === 0) {
-        entry.changes = recordedChanges;
-        stack.splice(index, 0, entry);
-        setUndoRedoState(table, store);
-      }
-      count += appliedCount;
-    }
-    return count;
-  }
-
-  const data = getCurrentData(table, store);
-  const inserts = getMissingRows(
-    table,
-    store,
-    [...added.values()].map(({ row, afterRowId }) => {
-      const index =
-        afterRowId === null ? -1 : getDataIndex(table, data, afterRowId);
-      return { row, index: index === -1 ? data.length : index + 1 };
-    }),
-  ).map(({ row, index }, offset) => ({ row, index: index + offset }));
-  const removedRowIds = [...removed.keys()].filter(
-    (rowId) => getDataIndex(table, data, rowId) !== -1,
-  );
-  const cells = [...changes.values()].filter(
-    ({ rowId, columnId, previousValue }) => {
-      const row = data[getDataIndex(table, data, rowId)] as
-        | RowValues
-        | undefined;
-      return !!row && getIsSameCellValue(row[columnId], previousValue);
-    },
-  );
-
-  applyRowChanges(table, store, inserts, removedRowIds);
-  if (inserts.length > 0) {
-    store.addedRowsEntry = store.undoStack.at(-1) ?? null;
-  }
-  updateCells(
-    table,
-    cells.map(({ rowId, columnId, newValue }) => ({
-      rowId,
-      columnId,
-      value: newValue,
-    })),
-  );
-  return inserts.length + removedRowIds.length + cells.length;
 }
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -2741,7 +2511,7 @@ async function pasteCells(
         const previousRowIds = new Set(
           table.getCoreRowModel().rows.map((row) => row.id),
         );
-        releaseSaves = getSaveQueue(table, store)?.hold();
+        releaseSaves = holdSaves(table);
         const addedRowIds = runWithReason(table, "paste", () =>
           table.addRows(newRows),
         );
