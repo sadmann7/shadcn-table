@@ -114,7 +114,7 @@ describe.each([
         Object.assign(grid, { table: dataGrid.table, setProps });
         return <DataGrid {...dataGrid} />;
       }
-      render(
+      const { unmount } = render(
         <React.StrictMode>
           <Grid />
         </React.StrictMode>,
@@ -133,6 +133,7 @@ describe.each([
       });
       return {
         table,
+        unmount,
         loadMoreRows,
         createRow,
         onClipboardNotice,
@@ -273,6 +274,18 @@ describe.each([
       await grid.scrollToRow(0);
       act(() => grid.table.setSorting([{ id: "name", desc: true }]));
       grid.setProps({ data: getTricks(500) });
+      await grid.reject(0);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+      expect(document.body.textContent).not.toContain(
+        "Couldn't load more rows",
+      );
+    });
+
+    it("stays quiet about a page that fails after the grid is gone", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      grid.unmount();
       await grid.reject(0);
       await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
 

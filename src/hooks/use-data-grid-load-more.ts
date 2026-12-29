@@ -41,6 +41,13 @@ export function useDataGridLoadMore<TData extends RowData>({
     (load.status === "failed" && load.firstRowId !== firstRowId);
   const loadStatus = isStale ? "idle" : load.status;
   const requestRef = React.useRef<PageRequest | null>(null);
+  const isMountedRef = React.useRef(false);
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const latestRef = useValueAsRef({ rowsKey, firstRowId, loadedRowCount });
 
   async function requestPage(emptyPageCount: number) {
@@ -68,6 +75,7 @@ export function useDataGridLoadMore<TData extends RowData>({
     setLoad({ rowsKey, firstRowId, status: isFailed ? "failed" : "idle" });
     if (
       isFailed &&
+      isMountedRef.current &&
       latestRef.current.rowsKey === rowsKey &&
       latestRef.current.firstRowId === firstRowId
     ) {
