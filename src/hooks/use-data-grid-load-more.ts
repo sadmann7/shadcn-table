@@ -13,6 +13,7 @@ const MAX_EMPTY_PAGE_COUNT = 10;
 
 interface PageRequest {
   rowsKey: string | undefined;
+  firstRowId: string | undefined;
   isPending: boolean;
   emptyPageCount: number;
 }
@@ -29,18 +30,26 @@ export function useDataGridLoadMore<TData extends RowData>({
   isLastScreen,
 }: UseDataGridLoadMoreOptions<TData>) {
   const { loadMoreRows, rowsKey, status } = table.options;
-  const [load, setLoad] = React.useState({ rowsKey, status: "idle" });
-  const loadStatus = load.rowsKey === rowsKey ? load.status : "idle";
+  const firstRowId = table.getCoreRowModel().rows[0]?.id;
+  const [load, setLoad] = React.useState({
+    rowsKey,
+    firstRowId,
+    status: "idle",
+  });
+  const isStale =
+    load.rowsKey !== rowsKey ||
+    (load.status === "failed" && load.firstRowId !== firstRowId);
+  const loadStatus = isStale ? "idle" : load.status;
   const requestRef = React.useRef<PageRequest | null>(null);
-  const latestRef = useValueAsRef({ rowsKey, loadedRowCount });
+  const latestRef = useValueAsRef({ rowsKey, firstRowId, loadedRowCount });
 
   async function requestPage(emptyPageCount: number) {
     const current = requestRef.current;
     if (!loadMoreRows) return;
     if (current?.isPending && current.rowsKey === rowsKey) return;
-    const request = { rowsKey, isPending: true, emptyPageCount };
+    const request = { rowsKey, firstRowId, isPending: true, emptyPageCount };
     requestRef.current = request;
-    setLoad({ rowsKey, status: "loading" });
+    setLoad({ rowsKey, firstRowId, status: "loading" });
 
     let isFailed = false;
     try {
@@ -56,17 +65,21 @@ export function useDataGridLoadMore<TData extends RowData>({
     request.isPending = false;
     request.emptyPageCount = isEmpty ? emptyPageCount + 1 : 0;
     isFailed ||= request.emptyPageCount >= MAX_EMPTY_PAGE_COUNT;
-    setLoad({ rowsKey, status: isFailed ? "failed" : "idle" });
-    if (isFailed && latestRef.current.rowsKey === rowsKey) {
+    setLoad({ rowsKey, firstRowId, status: isFailed ? "failed" : "idle" });
+    if (
+      isFailed &&
+      latestRef.current.rowsKey === rowsKey &&
+      latestRef.current.firstRowId === firstRowId
+    ) {
       announce(LOAD_FAILED_TEXT, { assertiveness: "assertive" });
     }
   }
 
   const requestNextPageRef = useValueAsRef(() => {
     const previous = requestRef.current;
-    void requestPage(
-      previous && previous.rowsKey === rowsKey ? previous.emptyPageCount : 0,
-    );
+    const isSameRows =
+      previous?.rowsKey === rowsKey && previous?.firstRowId === firstRowId;
+    void requestPage(isSameRows ? previous.emptyPageCount : 0);
   });
   const keyToLoad =
     loadMoreRows && status === "idle" && isLastScreen && loadStatus === "idle"

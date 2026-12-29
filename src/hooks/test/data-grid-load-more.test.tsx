@@ -42,6 +42,8 @@ interface GridProps {
   hasMoreRows?: boolean;
   rowCount?: number;
   isFetching?: boolean;
+  isLocal?: boolean;
+  buildData?: (data: Trick[]) => Trick[];
 }
 
 describe.each([
@@ -92,18 +94,21 @@ describe.each([
       } = {};
 
       function Grid() {
-        const [{ hasMoreRows = true, ...props }, setProps] =
+        const [{ hasMoreRows = true, isLocal, buildData, ...props }, setProps] =
           React.useState<GridProps>({ data: undefined, hasMoreRows: false });
         const [query, setQuery] = React.useState(config.defaultQuery);
         const dataGrid = useDataGrid({
           ...props,
+          data: buildData && props.data ? buildData(props.data) : props.data,
           columns,
           getRowId: (row) => row.id,
           enableSearch: true,
           enablePaste: true,
           createRow,
           onClipboardNotice,
-          queryState: { config, query, onQueryChange: setQuery },
+          queryState: isLocal
+            ? undefined
+            : { config, query, onQueryChange: setQuery },
           loadMoreRows: hasMoreRows ? loadMoreRows : undefined,
         });
         Object.assign(grid, { table: dataGrid.table, setProps });
@@ -288,6 +293,65 @@ describe.each([
         "Couldn't load more rows",
       );
     });
+
+    it("forgets a failure when the app swaps in other rows itself", async () => {
+      const grid = renderGrid({ isLocal: true });
+      await grid.scrollToRow(90);
+      await grid.reject(0);
+      grid.setProps({ rowCount: 900 });
+      expect(getLoadMoreRow()?.textContent).toContain(
+        "Couldn't load more rows",
+      );
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      grid.setProps({ data: getTricks(500) });
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks again when the rows it was loading for are swapped out", async () => {
+      const grid = renderGrid({ isLocal: true });
+      await grid.scrollToRow(90);
+      grid.setProps({ data: getTricks(500) });
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      await grid.reject(0);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it.each([
+      ["a new array", false, (data: Trick[]) => [...data]],
+      ["a new array", true, (data: Trick[]) => [...data]],
+      [
+        "new row objects",
+        false,
+        (data: Trick[]) => data.map((row) => ({ ...row })),
+      ],
+      [
+        "new row objects",
+        true,
+        (data: Trick[]) => data.map((row) => ({ ...row })),
+      ],
+    ])(
+      "loads each page once given %s on every render, with isLocal %s",
+      async (_name, isLocal, buildData) => {
+        const grid = renderGrid({ isLocal, buildData });
+        await grid.scrollToRow(90);
+        expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+        await grid.resolve(0, { data: getTricks(0, 200) });
+        expect(grid.table.getRowModel().rows).toHaveLength(200);
+        expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+        await grid.scrollToRow(190);
+        await grid.reject(1);
+        expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+        expect(getLoadMoreRow()?.textContent).toContain(
+          "Couldn't load more rows",
+        );
+      },
+    );
 
     it("keeps an open editor and its text while rows arrive", async () => {
       const grid = renderGrid();
