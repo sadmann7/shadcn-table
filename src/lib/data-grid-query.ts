@@ -18,10 +18,6 @@ import type {
 } from "@/lib/data-table-types";
 
 import {
-  getDefaultOperator,
-  getOperatorsForVariant,
-} from "@/lib/data-grid-filters";
-import {
   getActiveFilters,
   getColumnId,
   normalizeColumnFilter,
@@ -51,6 +47,31 @@ const TABLE_OPERATORS: Record<GridFilterOperator, FilterOperator> = {
   isFalse: "eq",
   isEmpty: "isEmpty",
   isNotEmpty: "isNotEmpty",
+};
+
+const GRID_OPERATORS: Record<FilterOperator, GridFilterOperator> = {
+  iLike: "contains",
+  notILike: "notContains",
+  startsWith: "startsWith",
+  endsWith: "endsWith",
+  eq: "equals",
+  ne: "notEquals",
+  lt: "lessThan",
+  lte: "lessThanOrEqual",
+  gt: "greaterThan",
+  gte: "greaterThanOrEqual",
+  isBetween: "isBetween",
+  inArray: "isAnyOf",
+  notInArray: "isNoneOf",
+  isEmpty: "isEmpty",
+  isNotEmpty: "isNotEmpty",
+};
+
+const GRID_OPERATORS_BY_VARIANT: Partial<
+  Record<FilterVariant, Partial<Record<FilterOperator, GridFilterOperator>>>
+> = {
+  date: { lt: "before", lte: "onOrBefore", gt: "after", gte: "onOrAfter" },
+  select: { eq: "is", ne: "isNot" },
 };
 
 export function applyQueryConfig<TData extends RowData>(
@@ -126,9 +147,7 @@ function toGridFilterValue({
   }
 
   const gridOperator =
-    getOperatorsForVariant(variant).find(
-      (option) => TABLE_OPERATORS[option.value] === operator,
-    )?.value ?? getDefaultOperator(variant);
+    GRID_OPERATORS_BY_VARIANT[variant]?.[operator] ?? GRID_OPERATORS[operator];
   if (operator === "isEmpty" || operator === "isNotEmpty") {
     return { operator: gridOperator };
   }
