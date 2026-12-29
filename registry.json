@@ -86,6 +86,10 @@
           "target": "src/hooks/use-data-table.ts"
         },
         {
+          "path": "src/hooks/use-pending-query.ts",
+          "type": "registry:hook"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
