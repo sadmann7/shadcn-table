@@ -153,6 +153,8 @@ A paste or a fill is one call. Calls that share a row run one after another, and
 - Create row ids in the browser, as with \`crypto.randomUUID()\` in \`createRow\`. If the server gives a new row another id, the row shows twice once \`data\` has it.
 - Only changes that undo records are saved, so \`table.updateCells\` with \`history: false\` isn't.
 - Unsaved changes are kept in memory and are lost when the page closes.
+- If the server turns a value back into the one it replaced, such as by trimming a space, the grid keeps showing the typed value. Refuse the cell instead.
+- Retry skips cells that changed since, and rows that aren't in \`data\`.
 - If you also pass \`onDataChange\`, it's called for a failed save too, with the reason \`save-failed\`.
 
 ${INSTALL}
