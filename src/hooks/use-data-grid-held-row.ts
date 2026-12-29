@@ -60,7 +60,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     committedRef.current = shown;
   });
 
-  // Rows built during render are new in every pass, so one render takes them once.
+  // oxlint-disable-next-line react/refs -- rows built during render are new in every pass, so one render takes them once
   const isTaken = shown.isFromRender && shown !== committedRef.current;
   const isChanged = !isTaken && !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
