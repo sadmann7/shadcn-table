@@ -438,6 +438,48 @@ describe.each([
     expect(dataGrid.scrollTop).toBe(900);
   });
 
+  it("starts at the top when the rows go away while others load", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    grid.focus("30");
+    dataGrid.scrollTop = 900;
+
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: undefined, isFetching: true });
+    grid.respond({ data: reversedTricks.slice(0, 10) });
+
+    expect(dataGrid.scrollTop).toBe(0);
+    expect(grid.getFocusedRowId()).toBe("50");
+  });
+
+  it("waits for the answer when an old row changes first", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    dataGrid.scrollTop = 900;
+
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({
+      data: tricks.map((trick) => ({ ...trick, notes: "" })),
+      isFetching: true,
+    });
+    expect(dataGrid.scrollTop).toBe(900);
+
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(0);
+  });
+
+  it("keeps an edited row that leaves the old rows while a sort waits", () => {
+    const grid = renderGrid();
+    grid.focus("1");
+    grid.edit("1", "Zebra");
+    grid.respond({ data: tricks });
+
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: tricks.slice(1), isFetching: true });
+
+    expect(grid.getRowIds()[0]).toBe("1");
+  });
+
   it("takes rows built again on every render", () => {
     const grid = renderGrid({ data: tricks, isDataRebuilt: true });
 
