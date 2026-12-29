@@ -363,6 +363,7 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     await grid.reject();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(grid.getTable().getEditingCell()).toBeNull();
+    expect(grid.getTable().getFocusedCell()).toBeUndefined();
     grid.retry();
     expect(grid.getTable().getRow("4").original.notes).toBe("half");
     expect(grid.saves[0]?.details.addedRows).toMatchObject([{ notes: "half" }]);

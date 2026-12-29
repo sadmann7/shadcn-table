@@ -42,7 +42,12 @@ for (const columnId of ["name", "notes"]) {
     await page.keyboard.type("Half typed");
 
     await expect(page.getByText("Couldn't save 1 change")).toBeVisible();
+    await page.keyboard.type("x");
     await expect(cell).not.toHaveText("Half typed");
+    await expect(page.locator("[data-slot=data-grid-cell]:focus")).toHaveCount(
+      0,
+    );
+    await expect(getCell(page, 2, "name")).toHaveText("Baker wheels 2");
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(cell).toHaveText("Half typed");
     await expect(page.getByText("All changes saved")).toBeVisible();

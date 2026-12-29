@@ -317,7 +317,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     save: QueuedSave,
     result: { isRejected: boolean; error: unknown; cellErrors: CellError[] },
   ) {
-    if (result.isRejected) commitOpenEditor(save);
+    if (result.isRejected) leaveFailedRows(save);
     const index = saves.indexOf(save);
     const laterSaves = saves.slice(index + 1);
     if (result.isRejected) moveOffFailedRows(save, laterSaves);
@@ -644,14 +644,15 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     return count;
   }
 
-  function commitOpenEditor({ added }: Save) {
-    const editingCell = table.getEditingCell();
-    if (!editingCell || !added.has(editingCell.rowId)) return;
+  function leaveFailedRows({ added }: Save) {
+    if (!added.has(table.getFocusedCell()?.row.id ?? "")) return;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     table.stopEditing();
     commitCellUpdates(table, store);
+    // Focus would move to a neighbor, where text still being typed would replace its value.
+    table.resetCellSelection(true);
   }
 
   return { add, hold, release, getData, setData };
