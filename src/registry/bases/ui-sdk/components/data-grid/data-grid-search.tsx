@@ -87,6 +87,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
   isSearching,
   isFailed,
 }: DataGridSearchContentProps<TData>) {
+  const manualSearch = table.options.manualSearch;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
   const [hasQuery, setHasQuery] = React.useState(searchQuery.length > 0);
@@ -114,8 +115,8 @@ function DataGridSearchContentImpl<TData extends RowData>({
     }
 
     isComposingRef.current = false;
-    debouncedSearch.cancel();
-  }, [searchOpen, debouncedSearch]);
+    if (manualSearch) debouncedSearch.cancel();
+  }, [searchOpen, manualSearch, debouncedSearch]);
 
   React.useEffect(() => {
     if (!searchOpen) return;
@@ -132,7 +133,6 @@ function DataGridSearchContentImpl<TData extends RowData>({
     return () => document.removeEventListener("keydown", onEscape);
   }, [searchOpen, table]);
 
-  const manualSearch = table.options.manualSearch;
   React.useEffect(() => {
     if (!manualSearch) return;
     if (searchQuery && !table.getSearchOpen()) table.openSearch();
