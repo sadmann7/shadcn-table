@@ -57,6 +57,7 @@ describe.each([
     "undoing everything takes the server back to the start",
     (seed: number) => runHistory(seed, false),
   ],
+  ["changing pages keeps each page's rows and new rows", runPages],
 ])("random saves on a failing server: %s", (_name, run) => {
   it.each(Array.from({ length: RUN_COUNT }, (_, index) => FIRST_SEED + index))(
     "seed %i",
@@ -169,12 +170,95 @@ async function runEdits(seed: number) {
   expect(getSorted(grid.getRows())).toEqual(getSorted(server.rows));
 }
 
+async function runPages(seed: number) {
+  const random = createRandom(seed);
+  const pick = <T,>(items: T[]) =>
+    items[Math.floor(random() * items.length)] as T;
+  const server = createServer(random, 0.35);
+  server.rows.clear();
+  for (const id of ["1-1", "1-2", "1-3", "2-1", "2-2", "2-3"]) {
+    server.rows.set(id, { id, a: `a${id}`, b: `b${id}` });
+  }
+  let page = "1";
+  const getIsOnPage = (id: string) => id.startsWith(`${page}-`);
+  const list = () => server.list().filter(({ id }) => getIsOnPage(id));
+  const grid = await renderGrid(server, seed % 2 === 0, list());
+  const newRowIds = new Set<string>();
+  let failedRowIds: string[] = [];
+  let isPageEmpty = false;
+  server.onReject = ({ addedRows }) => {
+    failedRowIds = addedRows
+      .map(({ id }) => id)
+      .filter((id) => newRowIds.delete(id));
+  };
+  const check = () => {
+    expect(server.problems).toEqual([]);
+    const rowIds = [...grid.getRows().keys()];
+    expect(rowIds.filter((id) => !getIsOnPage(id))).toEqual([]);
+    expect(rowIds).toEqual(
+      expect.arrayContaining([...newRowIds].filter(getIsOnPage)),
+    );
+  };
+
+  let nextId = 4;
+  for (let step = 1; step <= 50; step++) {
+    const rowIds = [...grid.getRows().keys()];
+    const roll = random();
+    if (roll < 0.15 && rowIds.length > 0) {
+      grid.edit([pick(rowIds)], pick(COLUMN_IDS), String(step));
+    } else if (roll < 0.3) {
+      const id = `${page}-${nextId++}`;
+      const afterRowId = random() < 0.5 ? pick(rowIds) : undefined;
+      newRowIds.add(id);
+      act(
+        () =>
+          void grid
+            .getTable()
+            .addRows([{ id, a: "new", b: "new" }], { afterRowId }),
+      );
+    } else if (roll < 0.38 && rowIds.length > 0) {
+      const deletedIds = random() < 0.4 ? rowIds : [pick(rowIds)];
+      for (const id of deletedIds) newRowIds.delete(id);
+      act(() => grid.getTable().deleteRows(deletedIds));
+    } else if (roll < 0.5) {
+      const rows = list();
+      isPageEmpty = rows.length === 0;
+      grid.setData(rows);
+    } else if (roll < 0.65 && !isPageEmpty) {
+      const previousPage = page;
+      page = page === "1" ? "2" : "1";
+      const rows = list();
+      if (rows.length > 0) grid.setData(rows);
+      else page = previousPage;
+    } else if (roll < 0.72) {
+      grid.retry();
+      vi.mocked(toast.error).mockClear();
+      for (const id of failedRowIds.filter(getIsOnPage)) newRowIds.add(id);
+      failedRowIds = [];
+    } else if (server.answers.length > 0) {
+      await grid.answer(Math.floor(random() * server.answers.length));
+    }
+    check();
+  }
+  while (server.answers.length > 0) {
+    await grid.answer();
+    check();
+  }
+  for (page of ["1", "2"]) {
+    const rows = list();
+    if (rows.length === 0) continue;
+    grid.setData(rows);
+    expect([...grid.getRows().values()]).toEqual(rows);
+  }
+}
+
 async function renderGrid(
   server: ReturnType<typeof createServer>,
   isAppOwned = false,
+  rows = initialRows,
 ) {
   const { result } = renderHook(() => {
-    const [data, setData] = React.useState<Row[]>(initialRows);
+    const [data, setData] = React.useState<Row[]>(rows);
     const grid = useDataGrid({
       data,
       columns,

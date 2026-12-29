@@ -49,8 +49,8 @@ interface PlacedRow {
 
 interface View {
   rowIds: Set<string>;
+  addedRowIds: Set<string>;
   isLoaded: boolean;
-  isEmptied: boolean;
 }
 
 interface Save {
@@ -94,7 +94,7 @@ export type DataGridSaves = ReturnType<typeof createSaves>;
 export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   let saves: QueuedSave[] = [];
   let data: readonly RowData[] = [];
-  let view: View = { rowIds: new Set(), isLoaded: false, isEmptied: false };
+  let view = createView();
   let failedSaves: QueuedSave[] = [];
   let heldSave: QueuedSave | null = null;
   let holdCount = 0;
@@ -152,10 +152,12 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     if (edits.length === 0) return [];
     if (rows.length === 0) return [view];
     const views = [...new Set([view, ...edits.map((edit) => edit.view)])];
+    const rowIds = rows.map((row, index) => table.getRowId(row, index));
     const matches = views.filter(
-      ({ rowIds, isLoaded }) =>
-        !isLoaded ||
-        rows.some((row, index) => rowIds.has(table.getRowId(row, index))),
+      (item) =>
+        !item.isLoaded ||
+        rowIds.some((rowId) => item.rowIds.has(rowId)) ||
+        rowIds.every((rowId) => item.addedRowIds.has(rowId)),
     );
     if (matches.length > 0) return matches;
     return rows === store.reported?.data ? [view] : [];
@@ -163,20 +165,17 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function updateView(nextData: readonly RowData[]) {
     const [match, ...others] = getViews(nextData);
-    view = match ?? { rowIds: new Set(), isLoaded: false, isEmptied: false };
+    view = match ?? createView();
     for (const other of others) {
       for (const rowId of other.rowIds) view.rowIds.add(rowId);
+      for (const rowId of other.addedRowIds) view.addedRowIds.add(rowId);
     }
     for (const edit of getEdits()) {
       if (others.includes(edit.view)) edit.view = view;
     }
-    if (match && nextData === store.reported?.data) {
-      if (nextData.length === 0) view.isEmptied = true;
-      return;
-    }
     if (nextData.length === 0) return;
+    if (match && nextData === store.reported?.data) return;
     view.isLoaded = true;
-    view.isEmptied = false;
     for (const [index, row] of nextData.entries()) {
       view.rowIds.add(table.getRowId(row, index));
     }
@@ -270,9 +269,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function add(recorded: RecordedSave) {
     const next = createSave(table, recorded);
-    if (!view.isLoaded || view.isEmptied || data.length === 0) {
-      for (const rowId of next.added.keys()) view.rowIds.add(rowId);
-    }
+    for (const rowId of next.added.keys()) view.addedRowIds.add(rowId);
     const rowIds = new Set([
       ...[...next.changes.values()].map((change) => change.rowId),
       ...next.added.keys(),
@@ -733,6 +730,10 @@ function getRowWithValues(row: RowValues, values: RowValues) {
     (columnId) => !Object.is(row[columnId], values[columnId]),
   );
   return isChanged ? { ...row, ...values } : row;
+}
+
+function createView(): View {
+  return { rowIds: new Set(), addedRowIds: new Set(), isLoaded: false };
 }
 
 function createSavedRow(wasInData: boolean, view: View): SavedRow {
