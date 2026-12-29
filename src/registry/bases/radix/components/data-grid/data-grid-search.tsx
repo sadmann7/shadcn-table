@@ -27,9 +27,8 @@ export function DataGridSearch<TData extends RowData>({
         searchQuery: state.searchQuery,
         matchIndex: state.searchMatchIndex,
         matchCount: table.getSearchMatches().length,
-        rowCount: table.options.manualSearch
-          ? table.getRowModel().rows.length
-          : 0,
+        rowCount: table.getRowModel().rows.length,
+        hasMoreRows: !!table.options.loadMoreRows,
         isSearching:
           !!table.options.manualSearch && table.options.status === "refreshing",
       })}
@@ -49,6 +48,7 @@ interface DataGridSearchContentProps<
   matchIndex: number;
   matchCount: number;
   rowCount: number;
+  hasMoreRows: boolean;
   isSearching: boolean;
 }
 
@@ -64,6 +64,7 @@ const DataGridSearchContent = React.memo(
       prev.matchIndex === next.matchIndex &&
       prev.matchCount === next.matchCount &&
       prev.rowCount === next.rowCount &&
+      prev.hasMoreRows === next.hasMoreRows &&
       prev.isSearching === next.isSearching &&
       (!next.table.options.manualSearch ||
         prev.searchQuery === next.searchQuery)
@@ -78,6 +79,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
   matchIndex,
   matchCount,
   rowCount,
+  hasMoreRows,
   isSearching,
 }: DataGridSearchContentProps<TData>) {
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -174,6 +176,11 @@ function DataGridSearchContentImpl<TData extends RowData>({
     table.goToNextSearchMatch();
   }
 
+  const loadedRowsText =
+    hasMoreRows && !manualSearch
+      ? ` in ${rowCount.toLocaleString()} loaded rows`
+      : "";
+
   if (!searchOpen) return null;
 
   return (
@@ -257,11 +264,11 @@ function DataGridSearchContentImpl<TData extends RowData>({
         {isSearching && hasQuery ? (
           <span>Searching…</span>
         ) : matchCount > 0 ? (
-          <span>{`${matchIndex + 1} of ${matchCount}`}</span>
-        ) : hasQuery && rowCount > 0 ? (
-          <span>{`${rowCount.toLocaleString()} ${rowCount === 1 ? "row" : "rows"} found`}</span>
+          <span>{`${matchIndex + 1} of ${matchCount}${manualSearch && hasMoreRows ? "+" : ""}${loadedRowsText}`}</span>
+        ) : hasQuery && manualSearch && rowCount > 0 ? (
+          <span>{`${rowCount.toLocaleString()}${hasMoreRows ? "+" : ""} ${rowCount === 1 ? "row" : "rows"} found`}</span>
         ) : hasQuery ? (
-          <span>No results</span>
+          <span>{`No results${loadedRowsText}`}</span>
         ) : (
           <span>Type to search</span>
         )}

@@ -5,6 +5,7 @@ import type * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
+import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/base/ui/button";
 import { Skeleton } from "@/registry/bases/base/ui/skeleton";
@@ -80,4 +81,65 @@ export function DataGridSkeletonRows<TData extends RowData>({
       ))}
     </div>
   ));
+}
+
+interface DataGridLoadMoreRowProps<TData extends RowData> extends Pick<
+  React.ComponentProps<"div">,
+  "aria-rowindex" | "style"
+> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  dataGridRef: React.RefObject<HTMLDivElement | null>;
+  isFailed: boolean;
+  onRetry: () => void;
+}
+
+export function DataGridLoadMoreRow<TData extends RowData>({
+  table,
+  dataGridRef,
+  isFailed,
+  onRetry,
+  ...props
+}: DataGridLoadMoreRowProps<TData>) {
+  function onRetryClick() {
+    onRetry();
+    const dataGrid = dataGridRef.current;
+    const cell = table.getFocusedCell();
+    const cellElement =
+      dataGrid && cell && getCellElement(dataGrid, cell.row.id, cell.column.id);
+    const target = cellElement ? getCellFocusTarget(cellElement) : dataGrid;
+    target?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div
+      role="row"
+      data-slot="data-grid-load-more-row"
+      className="absolute inset-s-0 flex w-full"
+      {...props}
+    >
+      <div
+        role="gridcell"
+        aria-colspan={table.getVisibleLeafColumns().length}
+        className="sticky inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground"
+      >
+        {isFailed ? (
+          <>
+            <span role="alert" className="text-destructive">
+              Couldn't load more rows
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 px-2"
+              onClick={onRetryClick}
+            >
+              Retry
+            </Button>
+          </>
+        ) : (
+          "Loading more rows"
+        )}
+      </div>
+    </div>
+  );
 }

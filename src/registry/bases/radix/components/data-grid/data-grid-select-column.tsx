@@ -87,7 +87,7 @@ function DataGridSelectHeader<TData extends RowData>({
   debug,
 }: DataGridSelectHeaderProps<TData>) {
   const onCheckedChange = React.useCallback(
-    (value: boolean) => table.toggleAllPageRowsSelected(value),
+    () => table.toggleAllPageRowsSelected(!table.getIsAllPageRowsSelected()),
     [table],
   );
 
@@ -106,8 +106,8 @@ function DataGridSelectHeader<TData extends RowData>({
           aria-label="Select all"
           checked={
             getHasKeys(rowSelection) && table.getIsSomePageRowsSelected()
-              ? table.getIsAllPageRowsSelected() || "indeterminate"
-              : getHasKeys(rowSelection) && table.getIsAllPageRowsSelected()
+              ? getIsEveryRowSelected(table) || "indeterminate"
+              : getHasKeys(rowSelection) && getIsEveryRowSelected(table)
           }
           hitboxSize={hitboxSize}
           debug={debug}
@@ -116,6 +116,12 @@ function DataGridSelectHeader<TData extends RowData>({
       )}
     </Subscribe>
   );
+}
+
+function getIsEveryRowSelected<TData extends RowData>(
+  table: DataGridSelectHeaderProps<TData>["table"],
+) {
+  return !table.options.loadMoreRows && table.getIsAllPageRowsSelected();
 }
 
 function selectSelectAllState(state: TableState<DataGridFeatures>) {

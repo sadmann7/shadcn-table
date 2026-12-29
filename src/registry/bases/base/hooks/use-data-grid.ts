@@ -227,6 +227,7 @@ function useDataGrid<
     rows: { id: string }[];
     viewKey: string;
     rowsKey: string;
+    hasMoreRows: boolean;
     firstColumnId: string | undefined;
     lastColumnId: string | undefined;
   } | null>(null);
@@ -937,6 +938,7 @@ function useDataGrid<
       rows,
       viewKey,
       rowsKey,
+      hasMoreRows: !!currentTable.options.loadMoreRows,
       firstColumnId,
       lastColumnId,
     };
@@ -1039,6 +1041,21 @@ function useDataGrid<
         if (focusedCell) focusCellElement(focusedCell, false);
         else container?.focus({ preventScroll: true });
       }
+    }
+
+    if (
+      previousView.hasMoreRows &&
+      !isNewQuery &&
+      rows.length > previousView.rows.length &&
+      getFocusedCellPosition(cellSelection)?.rowId ===
+        previousView.rows.at(-1)?.id
+    ) {
+      announce(
+        messagesRef.current.rowsLoaded(
+          rows.length,
+          currentTable.options.rowCount,
+        ),
+      );
     }
 
     if (isNewQuery && !currentTable.getEditingCell()) {
@@ -1512,6 +1529,14 @@ function useDataGrid<
       if (isCtrlPressed && !shiftKey && key === "a") {
         event.preventDefault();
         currentTable.selectAllDataCells();
+        if (currentTable.options.loadMoreRows) {
+          const message = messagesRef.current.loadedRowsSelected(
+            currentTable.getRowModel().rows.length,
+            currentTable.options.rowCount,
+          );
+          announce(message);
+          toastSilently(message);
+        }
         return;
       }
 
@@ -1672,6 +1697,7 @@ function useDataGrid<
       onColumnHeaderKeyDown,
       skipDataGridTabStop,
       focusEntryCell,
+      messagesRef,
     ],
   );
 
@@ -2175,15 +2201,23 @@ function useDataGrid<
         changedRowId === null
           ? -1
           : getRowDisplayIndex(currentTable, changedRowId);
+      const isAllSelected = currentTable.getIsAllRowsSelected();
+      const hasMoreRows = !!currentTable.options.loadMoreRows;
       const message = getRowSelectionMessage(messagesRef.current, {
         selectedCount,
-        isAllSelected: currentTable.getIsAllRowsSelected(),
+        isAllSelected,
+        hasMoreRows,
+        rowCount: currentTable.options.rowCount,
         changedCount,
         changedRowNumber: displayIndex === -1 ? null : displayIndex + 1,
         isChangedRowSelected:
           changedRowId !== null && !!rowSelection[changedRowId],
       });
-      if (message) announce(message);
+      if (!message) return;
+      announce(message);
+      if (isAllSelected && hasMoreRows && changedCount > 1) {
+        toastSilently(message);
+      }
     });
 
     return () => subscription.unsubscribe();

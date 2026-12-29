@@ -1968,6 +1968,12 @@ export function getCellEditorPlacement({
   };
 }
 
+export function getSkippedRowsText(count: number) {
+  return count === 1
+    ? "1 row skipped because it isn't loaded"
+    : `${count.toLocaleString()} rows skipped because they aren't loaded`;
+}
+
 function getCenterBounds(
   cell: HTMLElement,
   { left, right }: { left: number; right: number },

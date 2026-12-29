@@ -1,0 +1,359 @@
+import type { ColumnDef } from "@tanstack/react-table";
+
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { ClipboardNotice } from "@/lib/data-grid-types";
+
+import { createDataTableConfig } from "@/lib/data-table-config";
+import { DataGrid as BaseDataGrid } from "@/registry/bases/base/components/data-grid/data-grid";
+import { getDataGridSelectColumn as getBaseSelectColumn } from "@/registry/bases/base/components/data-grid/data-grid-select-column";
+import { useDataGrid as useBaseDataGrid } from "@/registry/bases/base/hooks/use-data-grid";
+import { DataGrid as RadixDataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
+import { getDataGridSelectColumn as getRadixSelectColumn } from "@/registry/bases/radix/components/data-grid/data-grid-select-column";
+import { useDataGrid as useRadixDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
+import { DataGrid as UiSdkDataGrid } from "@/registry/bases/ui-sdk/components/data-grid/data-grid";
+import { getDataGridSelectColumn as getUiSdkSelectColumn } from "@/registry/bases/ui-sdk/components/data-grid/data-grid-select-column";
+import { useDataGrid as useUiSdkDataGrid } from "@/registry/bases/ui-sdk/hooks/use-data-grid";
+
+interface Trick {
+  id: string;
+  name: string;
+}
+
+const PAGE_SIZE = 100;
+const ROW_COUNT = 1000;
+
+const config = createDataTableConfig<Trick>()({
+  columns: { name: { variant: "text" } },
+});
+
+interface GridProps {
+  data: Trick[] | undefined;
+  hasMoreRows?: boolean;
+  rowCount?: number;
+  isFetching?: boolean;
+}
+
+describe.each([
+  ["radix", RadixDataGrid, useRadixDataGrid, getRadixSelectColumn],
+  ["base", BaseDataGrid, useBaseDataGrid, getBaseSelectColumn],
+  ["ui-sdk", UiSdkDataGrid, useUiSdkDataGrid, getUiSdkSelectColumn],
+])(
+  "a %s grid that loads more rows",
+  (_base, DataGrid, useDataGrid, getSelectColumn) => {
+    beforeEach(() => {
+      vi.spyOn(
+        HTMLElement.prototype,
+        "getBoundingClientRect",
+      ).mockImplementation(() => new DOMRect(0, 0, 800, 360));
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+        360,
+      );
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+        800,
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const columns: ColumnDef<DataGridFeatures, Trick>[] = [
+      getSelectColumn<Trick>(),
+      { id: "name", accessorKey: "name" },
+    ];
+
+    function renderGrid(initialProps: Partial<GridProps> = {}) {
+      const requests: {
+        resolve: () => void;
+        reject: (error: Error) => void;
+      }[] = [];
+      const loadMoreRows = vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            requests.push({ resolve, reject });
+          }),
+      );
+      const createRow = vi.fn(() => ({ id: "new", name: "" }));
+      const onClipboardNotice = vi.fn<(notice: ClipboardNotice) => void>();
+      const grid: {
+        table?: ReturnType<typeof useDataGrid<Trick>>["table"];
+        setProps?: React.Dispatch<React.SetStateAction<GridProps>>;
+      } = {};
+
+      function Grid() {
+        const [{ hasMoreRows = true, ...props }, setProps] =
+          React.useState<GridProps>({
+            data: getTricks(0),
+            rowCount: ROW_COUNT,
+            ...initialProps,
+          });
+        const [query, setQuery] = React.useState(config.defaultQuery);
+        const dataGrid = useDataGrid({
+          ...props,
+          columns,
+          getRowId: (row) => row.id,
+          enableSearch: true,
+          enablePaste: true,
+          createRow,
+          onClipboardNotice,
+          queryState: { config, query, onQueryChange: setQuery },
+          loadMoreRows: hasMoreRows ? loadMoreRows : undefined,
+        });
+        Object.assign(grid, { table: dataGrid.table, setProps });
+        return <DataGrid {...dataGrid} />;
+      }
+      render(
+        <React.StrictMode>
+          <Grid />
+        </React.StrictMode>,
+      );
+      const table = grid.table;
+      if (!table) throw new Error("The grid didn't render");
+
+      const setProps = (patch: Partial<GridProps>) =>
+        act(() => grid.setProps?.((props) => ({ ...props, ...patch })));
+
+      return {
+        table,
+        loadMoreRows,
+        createRow,
+        onClipboardNotice,
+        setProps,
+        scrollToRow: async (index: number) => {
+          const dataGrid = screen.getByRole("grid");
+          await act(async () => {
+            dataGrid.scrollTop = index * 36;
+            fireEvent.scroll(dataGrid);
+          });
+        },
+        focus: (rowId: string) => {
+          act(() => screen.getByRole("grid").focus());
+          act(() => table.setFocusedCell(rowId, "name"));
+        },
+        resolve: async (index: number, patch: Partial<GridProps> = {}) => {
+          setProps(patch);
+          await act(async () => {
+            requests[index]?.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 60));
+          });
+        },
+        reject: async (index: number) => {
+          await act(async () => requests[index]?.reject(new Error("Down")));
+        },
+      };
+    }
+
+    function getLoadMoreRow() {
+      return document.querySelector<HTMLElement>(
+        '[data-slot="data-grid-load-more-row"]',
+      );
+    }
+
+    it("asks once when the last screen of rows comes into view", async () => {
+      const grid = renderGrid();
+      expect(grid.loadMoreRows).not.toHaveBeenCalled();
+
+      await grid.scrollToRow(50);
+      expect(grid.loadMoreRows).not.toHaveBeenCalled();
+
+      await grid.scrollToRow(85);
+      await grid.scrollToRow(90);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      await grid.scrollToRow(190);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps asking until the rows fill the screen", async () => {
+      const grid = renderGrid({ data: getTricks(0, 5) });
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      await grid.resolve(0, { data: getTricks(0, 10) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+
+      await grid.resolve(1, { data: getTricks(0, 100) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+    });
+
+    it("waits for the first rows before asking for more", () => {
+      const grid = renderGrid({ data: undefined });
+      expect(grid.loadMoreRows).not.toHaveBeenCalled();
+      expect(getLoadMoreRow()).toBeNull();
+    });
+
+    it("shows a failure and asks again on Retry", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      grid.focus("95");
+      await grid.reject(0);
+
+      const row = getLoadMoreRow();
+      if (!row) throw new Error("The last row is missing");
+      expect(within(row).getByRole("alert").textContent).toBe(
+        "Couldn't load more rows",
+      );
+      await grid.scrollToRow(88);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      fireEvent.click(within(row).getByRole("button", { name: "Retry" }));
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      expect(row.textContent).toContain("Loading more rows");
+      expect(document.activeElement?.textContent).toContain("Trick 95");
+    });
+
+    it("asks again after an empty page, but not forever", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+
+      await grid.resolve(0);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+
+      for (let index = 1; index < 12; index++) await grid.resolve(index);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(10);
+      expect(getLoadMoreRow()?.textContent).toContain(
+        "Couldn't load more rows",
+      );
+    });
+
+    it("forgets a page still loading when a new sort comes in", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ isFetching: true });
+      grid.setProps({ isFetching: false, data: getTricks(500, 5) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+
+      await grid.reject(0);
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+
+      await grid.resolve(1, { data: getTricks(500, 10) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps an open editor and its text while rows arrive", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      act(() =>
+        grid.table.getRow("92").getAllCellsByColumnId().name?.startEditing(),
+      );
+      const editor = document.activeElement;
+      if (!(editor instanceof HTMLElement)) throw new Error("No editor");
+      editor.textContent = "Kickfl";
+      fireEvent.input(editor);
+
+      await grid.resolve(0, { data: getTricks(0, 200) });
+
+      expect(document.activeElement).toBe(editor);
+      expect(editor.textContent).toBe("Kickfl");
+    });
+
+    it("tells assistive tech how many rows there are", async () => {
+      const grid = renderGrid();
+      const dataGrid = screen.getByRole("grid");
+      // The header and the footer are rows too.
+      expect(dataGrid.getAttribute("aria-rowcount")).toBe(
+        String(ROW_COUNT + 2),
+      );
+      expect(getLoadMoreRow()?.getAttribute("aria-rowindex")).toBe("102");
+      expect(dataGrid.hasAttribute("aria-busy")).toBe(false);
+
+      grid.setProps({ rowCount: undefined });
+      expect(dataGrid.getAttribute("aria-rowcount")).toBe("-1");
+
+      grid.setProps({ hasMoreRows: false });
+      expect(dataGrid.getAttribute("aria-rowcount")).toBe("102");
+      expect(getLoadMoreRow()).toBeNull();
+    });
+
+    it("selects the loaded rows and says so", async () => {
+      const grid = renderGrid();
+      const checkbox = screen.getByLabelText("Select all", {
+        selector: "[role=checkbox]",
+      });
+      fireEvent.click(checkbox);
+
+      expect(grid.table.getSelectedRowModel().rows).toHaveLength(PAGE_SIZE);
+      expect(checkbox.getAttribute("aria-checked")).toBe("mixed");
+      await waitFor(() =>
+        expect(document.body.textContent).toContain(
+          "100 of 1,000 rows selected",
+        ),
+      );
+
+      fireEvent.click(checkbox);
+      expect(grid.table.getSelectedRowModel().rows).toHaveLength(0);
+
+      grid.setProps({ hasMoreRows: false });
+      fireEvent.click(checkbox);
+      expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("pastes into loaded rows and reports the ones it skipped", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      grid.focus("99");
+      vi.spyOn(navigator.clipboard, "readText").mockResolvedValue(
+        "A\nB\nC\nD\nE",
+      );
+      await act(() => grid.table.pasteCells());
+
+      expect(grid.createRow).not.toHaveBeenCalled();
+      expect(grid.table.atoms.pasteDialog.get().open).toBe(false);
+      expect(grid.onClipboardNotice).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          message: "2 cells pasted, 3 rows skipped because they aren't loaded",
+          paste: expect.objectContaining({ skippedRowCount: 3 }),
+        }),
+      );
+    });
+
+    it("goes to the last loaded row with Ctrl+End and loads the next page", async () => {
+      const grid = renderGrid();
+      grid.focus("1");
+      fireEvent.keyDown(screen.getByRole("grid"), {
+        key: "End",
+        ctrlKey: true,
+      });
+      expect(grid.table.getFocusedCell()?.row.id).toBe("100");
+      await grid.scrollToRow(90);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      expect(grid.table.getFocusedCell()?.row.id).toBe("100");
+      await waitFor(() =>
+        expect(document.body.textContent).toContain("200 of 1,000 rows loaded"),
+      );
+    });
+
+    it("says a search in the browser covers only loaded rows", () => {
+      const grid = renderGrid();
+      act(() => grid.table.openSearch());
+      act(() => grid.table.setSearchQuery("Trick 5"));
+      expect(screen.getByRole("search").textContent).toContain(
+        "of 11 in 100 loaded rows",
+      );
+    });
+  },
+);
+
+function getTricks(start: number, count = PAGE_SIZE): Trick[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: String(start + index + 1),
+    name: `Trick ${start + index + 1}`,
+  }));
+}
