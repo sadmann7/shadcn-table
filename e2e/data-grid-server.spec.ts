@@ -18,11 +18,11 @@ test("loads more rows on scroll and again after a failure", async ({
 
   await page.getByRole("switch", { name: "Fail the next load" }).click();
   await scrollToEnd(page);
-  await expect(page.getByText("Couldn't load more rows")).toBeVisible();
+  await expect(grid.getByText("Couldn't load more rows")).toBeVisible();
 
   await grid.getByRole("button", { name: "Retry" }).click();
   await expect(bodyRow(page, 401)).toBeAttached();
-  await expect(page.getByText("Couldn't load more rows")).toBeHidden();
+  await expect(grid.getByText("Couldn't load more rows")).toBeHidden();
 });
 
 test("a new sort replaces the rows while a page is loading", async ({
