@@ -407,6 +407,28 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     ]);
   });
 
+  it("saves rows added at the same place in order", async () => {
+    const grid = await renderGrid();
+    const add = (id: string) =>
+      act(
+        () =>
+          void grid
+            .getTable()
+            .addRows([{ id, name: "", notes: "" }], { afterRowId: "1" }),
+      );
+    add("4");
+    add("5");
+    expect(grid.saves).toHaveLength(1);
+    await grid.resolve();
+    expect(grid.saves).toHaveLength(1);
+    await grid.resolve();
+    act(() => grid.getTable().deleteRows(["4"]));
+    await grid.resolve();
+    add("4");
+    grid.setData([...skaters]);
+    expect(grid.getRowIds()).toEqual(["1", "4", "5", "2", "3"]);
+  });
+
   it("deletes a row only once a new row after it is saved", async () => {
     const grid = await renderGrid();
     act(() => {
