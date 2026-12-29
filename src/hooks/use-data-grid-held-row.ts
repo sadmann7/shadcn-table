@@ -57,7 +57,11 @@ export function useDataGridHeldRow<TData extends RowData>({
   const isChanged = !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
   // Cached rows can show long before their refresh ends.
-  const isReplaced = isChanged && !pendingData && data?.[0] !== shown.data?.[0];
+  const isReplaced =
+    isChanged &&
+    data !== undefined &&
+    !pendingData &&
+    getFirstRowId(data, getRowId) !== getFirstRowId(shown.data, getRowId);
   const isNewQuery =
     isNewKey &&
     (isReplaced ||
@@ -68,7 +72,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     // A failed load keeps the rows, and so does an editor left open.
     if (data !== undefined || !(hasError || activeRow?.isEditing)) {
       const heldRow =
-        activeRow && (activeRow.isEditing || !isNewQuery)
+        activeRow && (activeRow.isEditing || !isNewQuery || !isSettled)
           ? getHeldRow(activeRow, pendingData ?? shown.rows, getRowId)
           : null;
       setShown(
@@ -176,6 +180,14 @@ function getOtherRows<TData>(
 ) {
   const rowIndex = getRowIndex(rows, rowId, getRowId);
   return rows.filter((_, index) => index !== rowIndex);
+}
+
+function getFirstRowId<TData>(
+  rows: readonly TData[] | undefined,
+  getRowId: GetRowId<TData> | undefined,
+) {
+  const row = rows?.[0];
+  return row !== undefined && getRowId ? getRowId(row, 0) : row;
 }
 
 function getRowIndex<TData>(

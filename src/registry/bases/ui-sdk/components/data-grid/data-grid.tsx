@@ -113,7 +113,12 @@ export function DataGrid<TData extends RowData>({
         ref={composedRef}
         className={cn("relative flex w-full flex-col", className)}
       >
-        {table.options.enableSearch && <DataGridSearch table={table} />}
+        <DataGridErrorNotice table={table} dataGridRef={dataGridRef} />
+        {table.options.enableSearch && (
+          <div className="relative">
+            <DataGridSearch table={table} />
+          </div>
+        )}
         <DataGridContextMenu
           table={table}
           dataGridRef={dataGridRef}
@@ -121,7 +126,6 @@ export function DataGrid<TData extends RowData>({
           contextMenuHiddenItems={contextMenuHiddenItems}
         />
         <DataGridPasteDialog table={table} />
-        <DataGridErrorNotice table={table} dataGridRef={dataGridRef} />
         <DataGridViewport
           table={table}
           dataGridRef={dataGridRef}
