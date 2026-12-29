@@ -57,6 +57,7 @@ export function useDataGridQuery<
 }: UseDataGridQueryOptions<TData, TConfig>) {
   const {
     query,
+    pendingQuery,
     isAwaitingAnswer,
     isAwaitingSend,
     getLatestQuery,
@@ -169,5 +170,6 @@ export function useDataGridQuery<
     rowsKey: query ? getRowsKey(query) : "",
     isRequesting: isFetching || isAwaitingAnswer,
     isAwaitingSend,
+    isPending: pendingQuery !== null,
   };
 }

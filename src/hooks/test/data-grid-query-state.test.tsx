@@ -85,6 +85,7 @@ describe.each([
       table?: ReturnType<typeof useDataGrid<Trick>>["table"];
       respond?: (server: Server) => void;
       setQuery?: (query: Partial<typeof config.defaultQuery>) => void;
+      setIsHidden?: (isHidden: boolean) => void;
     } = {};
 
     function Grid() {
@@ -125,7 +126,16 @@ describe.each([
         </>
       );
     }
-    const { container } = render(<Grid />);
+    function Tab() {
+      const [isHidden, setIsHidden] = React.useState(false);
+      grid.setIsHidden = setIsHidden;
+      return (
+        <React.Activity mode={isHidden ? "hidden" : "visible"}>
+          <Grid />
+        </React.Activity>
+      );
+    }
+    const { container } = render(<Tab />);
     const table = grid.table;
     if (!table) throw new Error("The grid didn't render");
 
@@ -139,6 +149,8 @@ describe.each([
         act(() => grid.respond?.({ isFetching: false, ...server })),
       setQuery: (patch: Partial<typeof config.defaultQuery>) =>
         act(() => grid.setQuery?.(patch)),
+      setIsHidden: (isHidden: boolean) =>
+        act(() => grid.setIsHidden?.(isHidden)),
       focus: (rowId: string) => {
         act(() => screen.getByRole("grid").focus());
         act(() => table.setFocusedCell(rowId, "name"));
@@ -598,6 +610,66 @@ describe.each([
       screen.getByRole<HTMLInputElement>("textbox", { name: "Find in table" })
         .value,
     ).toBe("Trick 4");
+  });
+
+  it("keeps other columns up to date in a row with an open editor", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "notes");
+    grid.respond({
+      data: tricks.map((trick) =>
+        trick.id === "3" ? { ...trick, name: "From the server" } : trick,
+      ),
+    });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Mine" },
+    });
+    act(() => {
+      fireEvent.blur(screen.getByRole("textbox"));
+    });
+    act(() => grid.table.commitCellUpdates());
+
+    expect(grid.onDataChange.mock.lastCall?.[0][2]).toEqual({
+      id: "3",
+      name: "From the server",
+      notes: "Mine",
+    });
+  });
+
+  it("applies a sort whose rows were there already", async () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    dataGrid.scrollTop = 900;
+    grid.setQuery({ sorting: byNameDesc });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(dataGrid.scrollTop).toBe(0);
+
+    dataGrid.scrollTop = 900;
+    grid.respond({
+      data: [...tricks, { id: "51", name: "Casper", notes: "" }],
+    });
+    expect(dataGrid.scrollTop).toBe(900);
+  });
+
+  it("shows the latest rows after a while in a hidden tab", () => {
+    const grid = renderGrid();
+    grid.setIsHidden(true);
+    for (let count = 10; count < 20; count++) {
+      grid.respond({ data: tricks.slice(0, count) });
+    }
+    grid.setIsHidden(false);
+
+    expect(grid.getRowIds()).toHaveLength(19);
+  });
+
+  it("gives the search no space of its own until there's an error", () => {
+    const grid = renderGrid();
+    act(() => grid.table.openSearch());
+    const wrapper = screen.getByRole("search").parentElement;
+    expect(wrapper?.className).toBe("contents");
+
+    grid.respond({ data: tricks, error: new Error("Down") });
+    expect(wrapper?.className).toBe("relative");
   });
 
   it("takes the rows that arrive as an editor closes", () => {

@@ -1,6 +1,5 @@
 import type { RowData } from "@tanstack/react-table";
 
-import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import * as React from "react";
 
 const MAX_PASS_COUNT = 5;
@@ -9,7 +8,7 @@ type GetRowId<TData> = (row: TData, index: number) => string;
 
 interface ActiveRow {
   rowId: string;
-  isEditing: boolean;
+  editingColumnId: string | null;
 }
 
 interface HeldRow<TData> extends ActiveRow {
@@ -33,6 +32,7 @@ interface UseDataGridHeldRowOptions<TData> {
   rowsKey: string;
   isFetching: boolean;
   isSettled: boolean;
+  isPending: boolean;
   hasError: boolean;
   getRowId: GetRowId<TData> | undefined;
   getActiveRow: () => ActiveRow | null;
@@ -45,6 +45,7 @@ export function useDataGridHeldRow<TData extends RowData>({
   rowsKey,
   isFetching,
   isSettled,
+  isPending,
   hasError,
   getRowId,
   getActiveRow,
@@ -58,7 +59,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     passCount: 0,
   });
   const committedRef = React.useRef(shown);
-  useIsoLayoutEffect(() => {
+  React.useInsertionEffect(() => {
     committedRef.current = shown;
   });
 
@@ -80,9 +81,9 @@ export function useDataGridHeldRow<TData extends RowData>({
   if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
     // A failed load keeps the rows, and so does an editor left open.
-    if (data !== undefined || !(hasError || activeRow?.isEditing)) {
+    if (data !== undefined || !(hasError || activeRow?.editingColumnId)) {
       const heldRow =
-        activeRow && (activeRow.isEditing || !isNewQuery || !isSettled)
+        activeRow && (activeRow.editingColumnId || !isNewQuery || !isSettled)
           ? getHeldRow(activeRow, pendingData ?? shown.rows, getRowId)
           : null;
       setShown(
@@ -102,14 +103,25 @@ export function useDataGridHeldRow<TData extends RowData>({
     setShown({ ...shown, isFetched });
   }
 
+  // A request for the new query starts by now, or its rows were there already.
+  const isUnfetched =
+    isEnabled && isNewKey && isSettled && !isPending && !hasError && !isFetched;
+  React.useEffect(() => {
+    if (!isUnfetched) return;
+    const timer = setTimeout(() => {
+      setShown((current) => ({ ...current, isFetched: true, passCount: 0 }));
+    });
+    return () => clearTimeout(timer);
+  }, [isUnfetched]);
+
   function onEditorClose() {
-    if (!committedRef.current.heldRow?.isEditing) return;
+    if (!committedRef.current.heldRow?.editingColumnId) return;
     setShown((current) =>
       current.heldRow
         ? getShownRows(
             {
               ...current,
-              heldRow: { ...current.heldRow, isEditing: false },
+              heldRow: { ...current.heldRow, editingColumnId: null },
               passCount: 0,
             },
             getRowId,
@@ -155,13 +167,15 @@ function getIsSameRows<TData>(
 }
 
 function getHeldRow<TData>(
-  { rowId, isEditing }: ActiveRow,
+  { rowId, editingColumnId }: ActiveRow,
   rows: readonly TData[] | undefined,
   getRowId: GetRowId<TData> | undefined,
 ): HeldRow<TData> | null {
   const index = getRowIndex(rows, rowId, getRowId);
   const original = rows?.[index];
-  return original === undefined ? null : { rowId, isEditing, index, original };
+  return original === undefined
+    ? null
+    : { rowId, editingColumnId, index, original };
 }
 
 function getShownRows<TData>(
@@ -171,16 +185,34 @@ function getShownRows<TData>(
   const { data, heldRow } = shown;
   if (!data || !heldRow) return { ...shown, rows: data };
 
-  const { index, original, isEditing } = heldRow;
+  const { index, original, editingColumnId } = heldRow;
   const dataIndex = getRowIndex(data, heldRow.rowId, getRowId);
-  // An open editor keeps the values it started from.
-  const row = isEditing ? original : (data[dataIndex] ?? original);
+  const row = getHeldValues(
+    data[dataIndex] ?? original,
+    original,
+    editingColumnId,
+  );
   if (dataIndex === index && data[index] === row) {
     return { ...shown, rows: data };
   }
   const rows = getOtherRows(data, heldRow.rowId, getRowId);
   rows.splice(index, 0, row);
   return { ...shown, rows };
+}
+
+// An open editor keeps the value it started from.
+function getHeldValues<TData>(
+  row: TData,
+  original: TData,
+  columnId: string | null,
+): TData {
+  if (!columnId) return row;
+  const values: Record<string, unknown> = { ...row };
+  const originalValues: Record<string, unknown> = { ...original };
+  const value = originalValues[columnId];
+  return Object.is(values[columnId], value)
+    ? row
+    : { ...row, [columnId]: value };
 }
 
 function getOtherRows<TData>(

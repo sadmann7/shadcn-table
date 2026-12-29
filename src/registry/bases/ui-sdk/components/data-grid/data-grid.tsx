@@ -113,7 +113,11 @@ export function DataGrid<TData extends RowData>({
       >
         <DataGridErrorNotice table={table} dataGridRef={dataGridRef} />
         {table.options.enableSearch && (
-          <div className="relative">
+          <div
+            className={
+              table.options.status === "error" ? "relative" : "contents"
+            }
+          >
             <DataGridSearch table={table} />
           </div>
         )}
