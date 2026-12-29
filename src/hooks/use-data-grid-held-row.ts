@@ -21,6 +21,7 @@ interface ShownRows<TData> {
   rowsKey: string;
   isFetched: boolean;
   heldRow: HeldRow<TData> | null;
+  isFromRender: boolean;
 }
 
 interface UseDataGridHeldRowOptions<TData> {
@@ -52,9 +53,16 @@ export function useDataGridHeldRow<TData extends RowData>({
     rowsKey,
     isFetched: false,
     heldRow: null,
+    isFromRender: false,
+  });
+  const committedRef = React.useRef(shown);
+  useIsoLayoutEffect(() => {
+    committedRef.current = shown;
   });
 
-  const isChanged = !getIsSameRows(data, shown.data);
+  // Rows built during render are new in every pass, so one render takes them once.
+  const isTaken = shown.isFromRender && shown !== committedRef.current;
+  const isChanged = !isTaken && !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
   // Cached rows can show long before their refresh ends.
   const isReplaced =
@@ -64,8 +72,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     getFirstRowId(data, getRowId) !== getFirstRowId(shown.data, getRowId);
   const isNewQuery =
     isNewKey &&
-    (isReplaced ||
-      (isSettled && (isChanged || (shown.isFetched && !hasError))));
+    (isReplaced || (isSettled && !hasError && (isChanged || shown.isFetched)));
   const isFetched = isNewKey && !isNewQuery && (shown.isFetched || isFetching);
   if (isEnabled && (isChanged || isNewQuery)) {
     const activeRow = getRowId ? getActiveRow() : null;
@@ -82,6 +89,7 @@ export function useDataGridHeldRow<TData extends RowData>({
             rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
             isFetched,
             heldRow,
+            isFromRender: true,
           },
           getRowId,
         ),
@@ -91,17 +99,16 @@ export function useDataGridHeldRow<TData extends RowData>({
     setShown({ ...shown, isFetched });
   }
 
-  const heldRowRef = React.useRef(shown.heldRow);
-  useIsoLayoutEffect(() => {
-    heldRowRef.current = shown.heldRow;
-  });
-
   function onEditorClose() {
-    if (!heldRowRef.current?.isEditing) return;
+    if (!committedRef.current.heldRow?.isEditing) return;
     setShown((current) =>
       current.heldRow
         ? getShownRows(
-            { ...current, heldRow: { ...current.heldRow, isEditing: false } },
+            {
+              ...current,
+              heldRow: { ...current.heldRow, isEditing: false },
+              isFromRender: false,
+            },
             getRowId,
           )
         : current,
@@ -109,10 +116,13 @@ export function useDataGridHeldRow<TData extends RowData>({
   }
 
   function onRowLeave() {
-    const heldRow = heldRowRef.current;
+    const { heldRow } = committedRef.current;
     if (!heldRow) return null;
     setShown((current) =>
-      getShownRows({ ...current, heldRow: null }, getRowId),
+      getShownRows(
+        { ...current, heldRow: null, isFromRender: false },
+        getRowId,
+      ),
     );
     const { rowId } = heldRow;
     const index = getRowIndex(shown.data, rowId, getRowId);

@@ -54,7 +54,7 @@ interface Server {
   data: Trick[] | undefined;
   isFetching?: boolean;
   error?: Error | null;
-  isDataRebuilt?: boolean;
+  buildData?: (data: Trick[]) => Trick[];
 }
 
 describe.each([
@@ -87,11 +87,11 @@ describe.each([
     } = {};
 
     function Grid() {
-      const [{ isDataRebuilt, ...server }, setServer] = React.useState(initial);
+      const [{ buildData, ...server }, setServer] = React.useState(initial);
       const [query, setQuery] = React.useState(config.defaultQuery);
       const dataGrid = useDataGrid({
         ...server,
-        data: isDataRebuilt && server.data ? [...server.data] : server.data,
+        data: buildData && server.data ? buildData(server.data) : server.data,
         columns,
         getRowId: (row) => row.id,
         enableSearch: true,
@@ -480,13 +480,65 @@ describe.each([
     expect(grid.getRowIds()[0]).toBe("1");
   });
 
-  it("takes rows built again on every render", () => {
-    const grid = renderGrid({ data: tricks, isDataRebuilt: true });
+  describe.each([
+    ["a new array", (data: Trick[]) => [...data]],
+    ["new row objects", (data: Trick[]) => data.map((row) => ({ ...row }))],
+  ])("given %s on every render", (_name, buildData) => {
+    it("sorts once the answer arrives", () => {
+      const grid = renderGrid({ data: tricks, buildData });
+      const dataGrid = screen.getByRole("grid");
+      dataGrid.scrollTop = 900;
 
-    act(() => grid.table.setSorting(byNameDesc));
-    grid.respond({ data: reversedTricks, isDataRebuilt: true });
+      act(() => grid.table.setSorting(byNameDesc));
+      expect(grid.getRowIds()[0]).toBe("1");
+      expect(dataGrid.scrollTop).toBe(900);
 
-    expect(grid.getRowIds()[0]).toBe("50");
+      grid.respond({ data: reversedTricks, buildData });
+      expect(grid.getRowIds()[0]).toBe("50");
+      expect(dataGrid.scrollTop).toBe(0);
+    });
+
+    it("keeps an edited row in place until focus leaves it", () => {
+      const grid = renderGrid({ data: tricks, buildData });
+      grid.focus("3");
+      grid.edit("3", "Zebra");
+
+      grid.respond({
+        data: tricks.filter((trick) => trick.id !== "3"),
+        buildData,
+      });
+      expect(grid.getRowIds()[2]).toBe("3");
+
+      act(() => grid.table.setFocusedCell("1", "name"));
+      expect(grid.getRowIds()).not.toContain("3");
+    });
+
+    it("keeps an open editor and its text when rows arrive", () => {
+      const grid = renderGrid({ data: tricks, buildData });
+      grid.focus("3");
+      grid.startEditing("3", "notes");
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Half typed" },
+      });
+
+      grid.respond({ data: reversedTricks, buildData });
+
+      expect(grid.getRowIds()[2]).toBe("3");
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
+        "Half typed",
+      );
+    });
+
+    it("keeps its place when a sort fails", () => {
+      const grid = renderGrid({ data: tricks, buildData });
+      const dataGrid = screen.getByRole("grid");
+      dataGrid.scrollTop = 900;
+
+      act(() => grid.table.setSorting(byNameDesc));
+      grid.respond({ data: tricks, buildData, error: new Error("Down") });
+
+      expect(dataGrid.scrollTop).toBe(900);
+    });
   });
 
   it("announces a load that fails", async () => {
@@ -531,5 +583,19 @@ describe.each([
       screen.getByRole<HTMLInputElement>("textbox", { name: "Find in table" })
         .value,
     ).toBe("Trick 4");
+  });
+
+  it("takes the rows that arrive as an editor closes", () => {
+    const grid = renderGrid();
+    grid.focus("3");
+    grid.startEditing("3", "notes");
+    grid.respond({ data: reversedTricks });
+
+    act(() => {
+      grid.table.stopEditing();
+      grid.respond({ data: tricks.slice(0, 10) });
+    });
+
+    expect(grid.getRowIds()).toHaveLength(10);
   });
 });
