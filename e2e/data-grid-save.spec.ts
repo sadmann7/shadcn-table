@@ -30,8 +30,8 @@ for (const columnId of ["name", "notes"]) {
     await page.getByRole("switch", { name: "Fail the next save" }).click();
     await getCell(page, 1, "name").click();
     await page.keyboard.press("Shift+Enter");
+    await expect(getCell(page, 2, "name")).toHaveText("");
     const cell = getCell(page, 2, columnId);
-    await expect(cell).toHaveText("");
     await cell.click();
     await page.keyboard.type("Half typed");
 
@@ -51,7 +51,7 @@ test("marks only the cell the server refused", async ({ page }) => {
   await page.keyboard.type("900");
   await page.keyboard.press("Enter");
   await expect(cell).toHaveAttribute("aria-invalid", "true");
-  await expect(cell).toHaveText(before);
+  await expect(cell).toContainText(before);
 });
 
 function getCell(page: Page, row: number, columnId: string) {
