@@ -176,6 +176,7 @@ function useDataGrid<
     rowsKey,
     onEditorClose,
     onRowLeave,
+    getEditedRows,
   } = useDataGridHeldRow({
     isEnabled: queryState !== undefined,
     data: dataProp,
@@ -188,12 +189,14 @@ function useDataGrid<
     getActiveRow: () => {
       const editingCell = tableRef.current?.getEditingCell();
       const rowId = editingCell?.rowId ?? editedRowIdRef.current;
-      return rowId
-        ? { rowId, editingColumnId: editingCell?.columnId ?? null }
-        : null;
+      return rowId ? { rowId, isEditing: !!editingCell } : null;
     },
   });
-  const heldRowHandlersRef = useValueAsRef({ onEditorClose, onRowLeave });
+  const heldRowHandlersRef = useValueAsRef({
+    onEditorClose,
+    onRowLeave,
+    getEditedRows,
+  });
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
   const data =
@@ -250,7 +253,10 @@ function useDataGrid<
   const onDataChange = React.useCallback(
     (nextData: TData[], details: DataChangeDetails<TData>) => {
       setPendingEdit({ from: dataPropRef.current, to: nextData });
-      propsRef.current.onDataChange?.(nextData, details);
+      propsRef.current.onDataChange?.(
+        heldRowHandlersRef.current.getEditedRows(nextData),
+        details,
+      );
 
       const { reason, changes } = details;
       const focusedRowId = getFocusedCellPosition(
@@ -322,7 +328,7 @@ function useDataGrid<
         ),
       );
     },
-    [dataPropRef, propsRef, messagesRef],
+    [dataPropRef, propsRef, messagesRef, heldRowHandlersRef],
   );
 
   const leaveEditedRow = React.useCallback(() => {
