@@ -4,7 +4,6 @@ import { cn } from "cn";
 import * as React from "react";
 
 import { Label } from "@/registry/bases/radix/ui/label";
-import { Slider } from "@/registry/bases/radix/ui/slider";
 import { Switch } from "@/registry/bases/radix/ui/switch";
 
 import { fakeServer, MAX_PRICE, type SaveLogEntry } from "../lib/fake-server";
@@ -42,13 +41,15 @@ export function ServerPanel({ height, isSaving }: ServerPanelProps) {
           {delay.toLocaleString("en-US")} ms
         </span>
       </div>
-      <Slider
+      <input
+        type="range"
         aria-label="Delay"
-        value={[delay]}
+        value={delay}
         max={5000}
         step={250}
-        onValueChange={([nextDelay = 0]) =>
-          fakeServer.setState({ delay: nextDelay })
+        className="accent-primary"
+        onChange={(event) =>
+          fakeServer.setState({ delay: event.target.valueAsNumber })
         }
       />
       <div className="flex items-center justify-between gap-2">
@@ -67,7 +68,7 @@ export function ServerPanel({ height, isSaving }: ServerPanelProps) {
       <div className="flex items-center justify-between border-t pt-4">
         <h2 className="font-medium">Saves</h2>
         <span className="text-muted-foreground">
-          {isSaving ? "Saving…" : "All changes saved"}
+          {isSaving ? "Saving…" : "No saves pending"}
         </span>
       </div>
       <ol

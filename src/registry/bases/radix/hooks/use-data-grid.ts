@@ -161,7 +161,7 @@ function useDataGrid<TData extends RowData>({
   const dataWithSaves = useDataGridSaves(
     tableRef,
     dataProp,
-    !!props.saveChanges,
+    props.saveChanges,
     messagesRef,
   );
   const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataWithSaves;

@@ -129,7 +129,7 @@ const { table, ...dataGridProps } = useDataGrid({
 \`\`\`
 
 - Define \`emptyProducts\` outside the component, so it stays the same array.
-- A refetch that returns older rows doesn't undo an edit on screen. A value someone else changed since does replace it.
+- The grid ignores the value an edit replaced, so a refetch that returns older rows doesn't undo it. A value someone else changed since does show.
 
 ### What the server gets
 

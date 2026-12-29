@@ -126,6 +126,68 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(grid.getTable().getIsSaving()).toBe(false);
   });
 
+  it("keeps failed deletes and new rows out of another page", async () => {
+    const pageTwo = [{ id: "9", name: "Page 2", notes: "" }];
+    const grid = await renderGrid();
+    act(() => grid.getTable().deleteRows(["1"]));
+    act(
+      () => void grid.getTable().addRows([{ id: "4", name: "Bob", notes: "" }]),
+    );
+    grid.setData(pageTwo);
+    await grid.reject();
+    await grid.reject();
+    expect(grid.getRowIds()).toEqual(["9"]);
+    grid.retry();
+    expect(grid.getRowIds()).toEqual(["9"]);
+    expect(grid.saves).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledOnce();
+  });
+
+  it("sends a waiting edit through the function it was made with", async () => {
+    const sent: string[] = [];
+    const resolvers: (() => void)[] = [];
+    const getSave = (project: string) => () =>
+      new Promise<void>((resolve) => {
+        sent.push(project);
+        resolvers.push(resolve);
+      });
+    const options: Options = { saveChanges: getSave("A") };
+    const grid = await renderGrid(options);
+    grid.edit("1", "Rodney");
+    grid.edit("1", "Bob");
+    options.saveChanges = getSave("B");
+    grid.setData([...skaters]);
+    await act(async () => resolvers.shift()?.());
+    expect(sent).toEqual(["A", "A"]);
+    grid.edit("2", "Bob");
+    expect(sent).toEqual(["A", "A", "B"]);
+  });
+
+  it("doesn't send a failed long text again on Escape", async () => {
+    const grid = await renderGrid();
+    grid.edit("1", "tall", "notes");
+    act(() => grid.getCell("1", "notes")?.startEditing());
+    const input = await screen.findByRole("textbox");
+    await grid.reject();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(grid.getTable().getEditingCell()).toBeNull();
+    expect(grid.getTable().getRow("1").original.notes).toBe("");
+    expect(grid.saves).toHaveLength(0);
+  });
+
+  it("leaves focus in another input when a new row fails", async () => {
+    const grid = await renderGrid();
+    act(() => {
+      grid.getTable().addRows([{ id: "4", name: "", notes: "" }]);
+    });
+    act(() => grid.getTable().setFocusedCell("4", "name"));
+    const input = document.body.appendChild(document.createElement("input"));
+    act(() => input.focus());
+    await grid.reject();
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+
   it("treats a result without errors as saved", async () => {
     const grid = await renderGrid();
     grid.edit("1", "Rodney");

@@ -193,7 +193,12 @@ interface TableOptions_DataGridData<TData extends RowData> {
   }) => void | Promise<void>;
 }
 
+export type SaveChanges = NonNullable<
+  TableOptions_DataGridData<RowData>["saveChanges"]
+>;
+
 interface SavesConnection {
+  getSaveChanges: () => SaveChanges | undefined;
   data: readonly RowData[];
   onLoad: (saves: DataGridSaves) => void;
   onFail: (failure: SaveFailure) => void;
@@ -1850,12 +1855,13 @@ export interface RecordedSave {
   removedRows: IndexedRow[];
   nextData: RowData[];
   entry: HistoryEntry | null;
+  saveChanges: SaveChanges;
 }
 
 function recordSave(
   table: DataGridInstance,
   store: CellUpdateStore,
-  recorded: Omit<RecordedSave, "reason">,
+  recorded: Omit<RecordedSave, "reason" | "saveChanges">,
 ) {
   const { changes, addedRows, removedRows } = recorded;
   const count = changes.length + addedRows.length + removedRows.length;
@@ -1863,12 +1869,16 @@ function recordSave(
   if (!table.options.saveChanges || reason === "save-failed" || count === 0) {
     return;
   }
+  const saveChanges =
+    store.savesConnection?.getSaveChanges() ?? table.options.saveChanges;
   if (!store.saves) {
     store.waitingChangeCount += count;
     setIsSaving(table, true);
   }
   const entry = recorded.entry ?? store.historyEntry;
-  withSaves(table, store, (saves) => saves.add({ ...recorded, reason, entry }));
+  withSaves(table, store, (saves) =>
+    saves.add({ ...recorded, reason, entry, saveChanges }),
+  );
 }
 
 function withSaves(

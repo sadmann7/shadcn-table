@@ -14,6 +14,7 @@ import {
   type HistoryEntry,
   type IndexedRow,
   type RecordedSave,
+  type SaveChanges,
   saveInternals,
 } from "@/lib/data-grid-features";
 import { getCellKey, getIsSameCellValue } from "@/lib/data-grid-utils";
@@ -52,6 +53,7 @@ interface Save {
   added: Map<string, AddedRow>;
   removed: Map<string, IndexedRow>;
   entries: Set<HistoryEntry>;
+  saveChanges: SaveChanges;
 }
 
 interface QueuedSave extends Save {
@@ -69,7 +71,7 @@ interface SavedRow {
 }
 
 interface UnsavedChanges {
-  save: Save;
+  save: QueuedSave;
   isRejected: boolean;
   error: unknown;
   cellErrors: CellError[];
@@ -85,10 +87,11 @@ export type DataGridSaves = ReturnType<typeof createSaves>;
 export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   let saves: QueuedSave[] = [];
   let data: readonly RowData[] = [];
-  let failedSaves: Save[] = [];
+  let failedSaves: QueuedSave[] = [];
   let heldSave: QueuedSave | null = null;
   let holdCount = 0;
   const savedRows = new Map<string, SavedRow>();
+  const addedRowIds = new Set<string>();
   const rowsByIdCache = new WeakMap<
     readonly RowData[],
     Map<string, RowValues>
@@ -135,6 +138,13 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   function getIsOtherView(from: readonly RowData[], to: readonly RowData[]) {
     if (from.length === 0 || to.length === 0) return false;
     return !to.some((row, index) => getRow(from, table.getRowId(row, index)));
+  }
+
+  function getHasLeftView({ dataWhenSent }: QueuedSave) {
+    return (
+      getIsOtherView(dataWhenSent, data) &&
+      !data.some((row, index) => addedRowIds.has(table.getRowId(row, index)))
+    );
   }
 
   function getData<TData extends RowData>(
@@ -225,6 +235,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function add(recorded: RecordedSave) {
     const next = createSave(table, recorded);
+    for (const rowId of next.added.keys()) addedRowIds.add(rowId);
     const rowIds = new Set([
       ...[...next.changes.values()].map((change) => change.rowId),
       ...next.added.keys(),
@@ -295,7 +306,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   async function send(save: QueuedSave) {
     let result: SaveResult | void;
     try {
-      result = await table.options.saveChanges?.({
+      result = await save.saveChanges({
         reason: save.reason,
         changes: [...save.changes.values()],
         addedRows: [...save.added.values()].map(({ row }) => row),
@@ -381,6 +392,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       for (const [rowId, removedRow] of save.removed) {
         if (saves.some(({ removed }) => removed.has(rowId))) continue;
         const row = getRow(data, rowId);
+        if (!row && getHasLeftView(save)) continue;
         restoredRows.push({
           row: row
             ? getRowWithValues(row, getSavedValues(rowId, row))
@@ -635,7 +647,11 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       const releaseSaves = holdSaves(table);
       try {
         count += runWithReason(table, save.reason, () =>
-          retrySave(table, store, save),
+          retrySave(
+            table,
+            store,
+            getHasLeftView(save) ? { ...save, added: new Map() } : save,
+          ),
         );
       } finally {
         releaseSaves();
@@ -646,8 +662,12 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function leaveFailedRows({ added }: Save) {
     if (!added.has(table.getFocusedCell()?.row.id ?? "")) return;
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
+    const { activeElement } = document;
+    if (
+      activeElement instanceof HTMLElement &&
+      (table.getEditingCell() || activeElement.closest("[role=gridcell]"))
+    ) {
+      activeElement.blur();
     }
     table.stopEditing();
     commitCellUpdates(table, store);
@@ -724,7 +744,15 @@ function mergeSave(target: Save, next: Save) {
 
 function createSave(
   table: DataGridInstance,
-  { reason, changes, addedRows, removedRows, nextData, entry }: RecordedSave,
+  {
+    reason,
+    changes,
+    addedRows,
+    removedRows,
+    nextData,
+    entry,
+    saveChanges,
+  }: RecordedSave,
 ): Save {
   return {
     reason,
@@ -758,6 +786,7 @@ function createSave(
       ]),
     ),
     entries: new Set(entry ? [entry] : []),
+    saveChanges,
   };
 }
 

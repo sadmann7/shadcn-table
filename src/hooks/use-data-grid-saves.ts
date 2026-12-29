@@ -1,12 +1,17 @@
 "use client";
 
-import type { RowData, Table } from "@tanstack/react-table";
+import type { RowData, Table, TableOptions } from "@tanstack/react-table";
 
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
+import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import * as React from "react";
 import { toast } from "sonner";
 
-import type { DataGridFeatures, SaveFailure } from "@/lib/data-grid-features";
+import type {
+  DataGridFeatures,
+  SaveChanges,
+  SaveFailure,
+} from "@/lib/data-grid-features";
 import type { DataGridSaves } from "@/lib/data-grid-saves";
 
 import { announce, type DataGridMessages } from "@/lib/data-grid-announcer";
@@ -14,16 +19,19 @@ import { announce, type DataGridMessages } from "@/lib/data-grid-announcer";
 export function useDataGridSaves<TData extends RowData>(
   tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>,
   data: readonly TData[],
-  isEnabled: boolean,
+  saveChanges: TableOptions<DataGridFeatures, TData>["saveChanges"],
   messagesRef: React.RefObject<Required<DataGridMessages>>,
 ) {
   const [saves, setSaves] = React.useState<DataGridSaves | null>(null);
+  const saveChangesRef = useValueAsRef(saveChanges);
+  const isEnabled = !!saveChanges;
   const toastIdRef = React.useRef<string | number>(undefined);
 
   useIsoLayoutEffect(() => {
     if (!isEnabled) return;
     tableRef.current?.connectSaves({
       data,
+      getSaveChanges: () => saveChangesRef.current as SaveChanges | undefined,
       onLoad: (loadedSaves) => {
         setSaves(loadedSaves);
         if (toastIdRef.current === undefined) return;
@@ -34,7 +42,7 @@ export function useDataGridSaves<TData extends RowData>(
       onRefuse: (cellErrors) =>
         announce(messagesRef.current.cellsRefused(cellErrors)),
     });
-  }, [tableRef, data, isEnabled, messagesRef]);
+  }, [tableRef, data, isEnabled, saveChangesRef, messagesRef]);
 
   return React.useMemo(() => saves?.getData(data) ?? data, [saves, data]);
 }

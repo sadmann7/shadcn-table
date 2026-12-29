@@ -25,7 +25,7 @@ test("undoes a failed save and retries it from the keyboard", async ({
   await expect(page.getByRole("button", { name: "Retry" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(cell).toHaveText("Rodney");
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("No saves pending")).toBeVisible();
   await expect(cell).toHaveText("Rodney");
 });
 
@@ -50,7 +50,7 @@ for (const columnId of ["name", "notes"]) {
     await expect(getCell(page, 2, "name")).toHaveText("Baker wheels 2");
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(cell).toHaveText("Half typed");
-    await expect(page.getByText("All changes saved")).toBeVisible();
+    await expect(page.getByText("No saves pending")).toBeVisible();
     await expect(cell).toHaveText("Half typed");
   });
 }

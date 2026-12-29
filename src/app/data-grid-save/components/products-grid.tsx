@@ -84,7 +84,7 @@ export function ProductsGrid() {
   });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <DataGrid
         {...dataGridProps}
         table={table}
