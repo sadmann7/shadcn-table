@@ -162,7 +162,7 @@
     "components/data-grid/data-grid-sort-menu.tsx": "273ea56b56c9",
     "components/data-grid/data-grid-status.tsx": "identical",
     "components/data-grid/data-grid-view-menu.tsx": "b0c60a744245",
-    "components/data-grid/data-grid.tsx": "048f6bfcfcee",
+    "components/data-grid/data-grid.tsx": "92115df6c506",
     "components/data-table/data-table-actions-column.tsx": "552fc4222e4c",
     "components/data-table/data-table-advanced-toolbar.tsx": "identical",
     "components/data-table/data-table-column-header.tsx": "fc50070ff9de",

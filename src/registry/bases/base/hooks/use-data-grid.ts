@@ -183,12 +183,15 @@ function useDataGrid<
     rowsKey: query.rowsKey,
     isFetching,
     isSettled: !query.isRequesting && !query.isAwaitingSend,
+    isPending: query.isPending,
     hasError,
     getRowId: gridProps.getRowId,
     getActiveRow: () => {
       const editingCell = tableRef.current?.getEditingCell();
       const rowId = editingCell?.rowId ?? editedRowIdRef.current;
-      return rowId ? { rowId, isEditing: !!editingCell } : null;
+      return rowId
+        ? { rowId, editingColumnId: editingCell?.columnId ?? null }
+        : null;
     },
   });
   const heldRowHandlersRef = useValueAsRef({ onEditorClose, onRowLeave });
