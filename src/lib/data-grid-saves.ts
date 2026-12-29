@@ -47,6 +47,11 @@ interface PlacedRow {
   row?: RowValues;
 }
 
+interface View {
+  data: readonly RowData[];
+  addedRowIds: Set<string>;
+}
+
 interface Save {
   reason: DataChangeReason;
   changes: Map<string, CellChange>;
@@ -59,6 +64,7 @@ interface Save {
 interface QueuedSave extends Save {
   rowIds: Set<string>;
   isRunning: boolean;
+  view: View;
   dataWhenSent: readonly RowData[];
 }
 
@@ -67,7 +73,7 @@ interface SavedRow {
   added: AddedRow | null;
   isRemoved: boolean;
   wasInData: boolean;
-  dataWhenSent: readonly RowData[];
+  view: View;
 }
 
 interface UnsavedChanges {
@@ -87,11 +93,11 @@ export type DataGridSaves = ReturnType<typeof createSaves>;
 export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   let saves: QueuedSave[] = [];
   let data: readonly RowData[] = [];
+  let view: View = { data, addedRowIds: new Set() };
   let failedSaves: QueuedSave[] = [];
   let heldSave: QueuedSave | null = null;
   let holdCount = 0;
   const savedRows = new Map<string, SavedRow>();
-  const addedRowIds = new Set<string>();
   const rowsByIdCache = new WeakMap<
     readonly RowData[],
     Map<string, RowValues>
@@ -112,6 +118,8 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   }
 
   function setData(nextData: readonly RowData[]) {
+    view = getView(nextData) ?? { data: nextData, addedRowIds: new Set() };
+    if (nextData.length > 0) view.data = nextData;
     data = nextData;
     for (const [rowId, saved] of savedRows) {
       const row = getRow(data, rowId);
@@ -134,16 +142,19 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     }
   }
 
-  // With no row in common, `data` shows another page or project.
-  function getIsOtherView(from: readonly RowData[], to: readonly RowData[]) {
-    if (from.length === 0 || to.length === 0) return false;
-    return !to.some((row, index) => getRow(from, table.getRowId(row, index)));
-  }
-
-  function getHasLeftView({ dataWhenSent }: QueuedSave) {
-    return (
-      getIsOtherView(dataWhenSent, data) &&
-      !data.some((row, index) => addedRowIds.has(table.getRowId(row, index)))
+  // Rows in common with an earlier `data` tell a refetch from another page or project.
+  function getView(rows: readonly RowData[]) {
+    if (rows.length === 0 || rows === store.reported?.data) return view;
+    const edits = [...saves, ...failedSaves, ...savedRows.values()];
+    if (edits.length === 0) return undefined;
+    const views = new Set([view, ...edits.map((edit) => edit.view)]);
+    return [...views].find((item) =>
+      rows.some((row, index) => {
+        const rowId = table.getRowId(row, index);
+        return item.data.length > 0
+          ? getRow(item.data, rowId)
+          : item.addedRowIds.has(rowId);
+      }),
     );
   }
 
@@ -152,6 +163,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   ): readonly TData[] {
     if (saves.length === 0 && savedRows.size === 0) return base;
 
+    const baseView = getView(base);
     const shownRows = new Map<
       string,
       { added?: AddedRow; values: RowValues; isRemoved: boolean }
@@ -161,9 +173,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       if (!shown) {
         const saved = savedRows.get(rowId);
         const added =
-          saved?.added && !getIsOtherView(saved.dataWhenSent, base)
-            ? saved.added
-            : undefined;
+          saved?.view === baseView ? (saved?.added ?? undefined) : undefined;
         shown = { added, values: {}, isRemoved: false };
         shownRows.set(rowId, shown);
       }
@@ -173,12 +183,11 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
     for (const [rowId, { isRemoved }] of savedRows) {
       getShown(rowId).isRemoved = isRemoved;
     }
-    for (const { added, changes, removed, dataWhenSent } of saves) {
-      const isOtherView = added.size > 0 && getIsOtherView(dataWhenSent, base);
+    for (const { added, changes, removed, view: saveView } of saves) {
       for (const [rowId, addedRow] of added) {
         shownRows.delete(rowId);
         shownRows.set(rowId, {
-          added: isOtherView ? undefined : addedRow,
+          added: saveView === baseView ? addedRow : undefined,
           values: { ...addedRow.row },
           isRemoved: false,
         });
@@ -235,7 +244,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
 
   function add(recorded: RecordedSave) {
     const next = createSave(table, recorded);
-    for (const rowId of next.added.keys()) addedRowIds.add(rowId);
+    for (const rowId of next.added.keys()) view.addedRowIds.add(rowId);
     const rowIds = new Set([
       ...[...next.changes.values()].map((change) => change.rowId),
       ...next.added.keys(),
@@ -259,7 +268,13 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       mergeSave(target, next);
       for (const rowId of rowIds) target.rowIds.add(rowId);
     } else {
-      const save = { ...next, rowIds, isRunning: false, dataWhenSent: data };
+      const save = {
+        ...next,
+        rowIds,
+        isRunning: false,
+        view,
+        dataWhenSent: data,
+      };
       saves.push(save);
       if (holdCount > 0) heldSave = save;
     }
@@ -392,7 +407,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       for (const [rowId, removedRow] of save.removed) {
         if (saves.some(({ removed }) => removed.has(rowId))) continue;
         const row = getRow(data, rowId);
-        if (!row && getHasLeftView(save)) continue;
+        if (!row && save.view !== view) continue;
         restoredRows.push({
           row: row
             ? getRowWithValues(row, getSavedValues(rowId, row))
@@ -505,7 +520,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
         if (change.rowId === rowId) row[change.columnId] = change.previousValue;
       }
       const dataRow = getRow(data, rowId);
-      const saved = createSavedRow(!!dataRow, save.dataWhenSent);
+      const saved = createSavedRow(!!dataRow, save.view);
       if (dataRow) {
         for (const columnId in row) {
           if (getIsSameCellValue(dataRow[columnId], row[columnId])) continue;
@@ -526,8 +541,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       const { rowId, columnId, previousValue, newValue } = change;
       const row = getRow(data, rowId);
       const rowWhenSent = getRow(save.dataWhenSent, rowId);
-      const saved =
-        savedRows.get(rowId) ?? createSavedRow(!!row, save.dataWhenSent);
+      const saved = savedRows.get(rowId) ?? createSavedRow(!!row, save.view);
       const replaced = [
         ...(saved.values.get(columnId)?.replaced ?? []),
         previousValue,
@@ -546,7 +560,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       const wasInData = isInData || !!getRow(save.dataWhenSent, rowId);
       if (isInData || !wasInData) {
         savedRows.set(rowId, {
-          ...createSavedRow(wasInData, save.dataWhenSent),
+          ...createSavedRow(wasInData, save.view),
           added: savedRows.get(rowId)?.added ?? null,
           isRemoved: true,
         });
@@ -647,11 +661,7 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
       const releaseSaves = holdSaves(table);
       try {
         count += runWithReason(table, save.reason, () =>
-          retrySave(
-            table,
-            store,
-            getHasLeftView(save) ? { ...save, added: new Map() } : save,
-          ),
+          retrySave(table, store, save, save.view === view),
         );
       } finally {
         releaseSaves();
@@ -661,11 +671,14 @@ export function createSaves(table: DataGridInstance, store: CellUpdateStore) {
   }
 
   function leaveFailedRows({ added }: Save) {
-    if (!added.has(table.getFocusedCell()?.row.id ?? "")) return;
+    const rowId = table.getFocusedCell()?.row.id;
+    if (rowId === undefined || !added.has(rowId)) return;
     const { activeElement } = document;
     if (
       activeElement instanceof HTMLElement &&
-      (table.getEditingCell() || activeElement.closest("[role=gridcell]"))
+      (table.getEditingCell() ||
+        activeElement.closest<HTMLElement>("[data-row-id]")?.dataset.rowId ===
+          rowId)
     ) {
       activeElement.blur();
     }
@@ -694,16 +707,13 @@ function getRowWithValues(row: RowValues, values: RowValues) {
   return isChanged ? { ...row, ...values } : row;
 }
 
-function createSavedRow(
-  wasInData: boolean,
-  dataWhenSent: readonly RowData[],
-): SavedRow {
+function createSavedRow(wasInData: boolean, view: View): SavedRow {
   return {
     values: new Map(),
     added: null,
     isRemoved: false,
     wasInData,
-    dataWhenSent,
+    view,
   };
 }
 
@@ -917,8 +927,10 @@ function retrySave(
   table: DataGridInstance,
   store: CellUpdateStore,
   { reason, changes, added, removed, entries }: Save,
+  isSameView: boolean,
 ) {
   if (getIsHistoryReason(reason)) {
+    if (!isSameView) return 0;
     const stack = reason === "undo" ? store.undoStack : store.redoStack;
     const entry = stack.at(-1);
     return entry && entries.has(entry) ? undoOrRedo(table, reason) : 0;
@@ -929,7 +941,7 @@ function retrySave(
   const inserts = getMissingRows(
     table,
     store,
-    [...added.values()].map(({ row, afterRowId }) => {
+    [...(isSameView ? added.values() : [])].map(({ row, afterRowId }) => {
       const index =
         afterRowId === null ? -1 : getDataIndex(table, data, afterRowId);
       if (afterRowId === null || index !== -1) insertIndex = index + 1;

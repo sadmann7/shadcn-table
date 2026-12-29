@@ -151,6 +151,7 @@ A paste or a fill is one call. Calls that share a row run one after another, and
 ### Limits
 
 - Create row ids in the browser, as with \`crypto.randomUUID()\` in \`createRow\`. If the server gives a new row another id, the row shows twice once \`data\` has it.
+- Row ids must be unique across everything the grid shows. If one grid switches between projects, give it a \`key\` per project, so a failed save is never retried in the wrong one.
 - Only changes that undo records are saved, so \`table.updateCells\` with \`history: false\` isn't.
 - Unsaved changes are kept in memory and are lost when the page closes.
 - If the server turns a value back into the one it replaced, such as by trimming a space, the grid keeps showing the typed value. Refuse the cell instead.

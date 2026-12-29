@@ -143,6 +143,54 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(toast.info).toHaveBeenCalledOnce();
   });
 
+  it("keeps saves that waited on the page they were made on", async () => {
+    const pageTwo = [
+      { id: "4", name: "Bob", notes: "" },
+      { id: "9", name: "Page 2", notes: "" },
+    ];
+    const add = (id: string) =>
+      act(() => void grid.getTable().addRows([{ id, name: "Bob", notes: "" }]));
+    const grid = await renderGrid();
+    add("4");
+    add("5");
+    grid.edit("1", "Rodney");
+    act(() => grid.getTable().deleteRows(["1"]));
+    grid.setData(pageTwo);
+    await grid.resolve();
+    await grid.resolve();
+    grid.setData([...pageTwo]);
+    expect(grid.getRowIds()).toEqual(["4", "9"]);
+    await grid.reject();
+    await grid.reject();
+    expect(grid.getRowIds()).toEqual(["4", "9"]);
+    grid.retry();
+    expect(grid.getRowIds()).toEqual(["4", "9"]);
+    expect(grid.saves).toHaveLength(0);
+    grid.setData([...skaters]);
+    expect(grid.getName("1")).toBe("Rodney");
+  });
+
+  it("doesn't retry an undo or an empty page's row on another page", async () => {
+    const grid = await renderGrid();
+    act(() => grid.getTable().deleteRows(["1"]));
+    await grid.resolve();
+    act(() => void grid.getTable().undo());
+    grid.setData([{ id: "9", name: "Page 2", notes: "" }]);
+    await grid.reject();
+    grid.retry();
+    expect(grid.getRowIds()).toEqual(["9"]);
+
+    const emptyGrid = await renderGrid({}, []);
+    act(
+      () =>
+        void emptyGrid.getTable().addRows([{ id: "4", name: "", notes: "" }]),
+    );
+    emptyGrid.setData([{ id: "9", name: "Page 2", notes: "" }]);
+    await emptyGrid.reject();
+    emptyGrid.retry();
+    expect(emptyGrid.getRowIds()).toEqual(["9"]);
+  });
+
   it("sends a waiting edit through the function it was made with", async () => {
     const sent: string[] = [];
     const resolvers: (() => void)[] = [];
@@ -583,7 +631,7 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     expect(screen.getByRole("textbox")).toHaveProperty("value", "taller");
   });
 
-  async function renderGrid(options: Options = {}) {
+  async function renderGrid(options: Options = {}, initialData = skaters) {
     const saves: {
       details: SaveDetails<Skater>;
       resolve: (result: SaveResult | void) => void;
@@ -595,7 +643,7 @@ describe.each(bases)("saveChanges (%s)", (_, DataGrid, useDataGrid) => {
     } = {};
 
     function Grid() {
-      const [data, setData] = React.useState(skaters);
+      const [data, setData] = React.useState(initialData);
       const { onDataChange } = options;
       const grid = useDataGrid<Skater>({
         data,
