@@ -542,6 +542,10 @@
           "type": "registry:hook"
         },
         {
+          "path": "src/hooks/use-data-grid-saves.ts",
+          "type": "registry:hook"
+        },
+        {
           "path": "src/registry/bases/radix/hooks/use-data-grid.ts",
           "type": "registry:hook",
           "target": "src/hooks/use-data-grid.ts"
@@ -575,6 +579,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/hide-column.ts",
           "type": "registry:lib"
         }
@@ -599,6 +607,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -634,6 +646,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -693,6 +709,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
@@ -725,6 +745,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -773,6 +797,10 @@
           "type": "registry:lib"
         },
         {
+          "path": "src/lib/data-grid-saves.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
@@ -810,6 +838,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         },
         {
@@ -888,6 +920,10 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-saves.ts",
           "type": "registry:lib"
         }
       ]

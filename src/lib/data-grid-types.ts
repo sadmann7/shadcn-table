@@ -155,13 +155,27 @@ export type DataChangeReason =
   | "add-rows"
   | "delete-rows"
   | "undo"
-  | "redo";
+  | "redo"
+  | "save-failed";
 
 export interface DataChangeDetails<TData = unknown> {
   reason: DataChangeReason;
   changes: CellChange[];
   addedRows: TData[];
   removedRows: TData[];
+}
+
+export interface RowPosition {
+  rowId: string;
+  afterRowId: string | null;
+}
+
+export interface SaveDetails<TData = unknown> extends DataChangeDetails<TData> {
+  addedRowPositions: RowPosition[];
+}
+
+export interface SaveResult {
+  cellErrors?: CellError[];
 }
 
 export interface AddRowsOptions {

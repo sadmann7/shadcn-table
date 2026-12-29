@@ -120,7 +120,7 @@ export function LongTextCell<TData extends RowData>(
   const { cell, isEditing, readOnly } = props;
   const initialValue = getTextCellValue(useCellValue(cell));
   const { value, setDraftValue, clearDraft } = useCellDraft({
-    key: initialValue,
+    key: cell.table.options.saveChanges ? cell.id : initialValue,
     fallback: initialValue,
     enabled: isEditing,
   });
@@ -129,18 +129,21 @@ export function LongTextCell<TData extends RowData>(
 
   const editStartValueRef = React.useRef(initialValue);
   const isCancelingRef = React.useRef(false);
+  const isAutosavedRef = React.useRef(false);
   const wasEditingRef = React.useRef(false);
 
   React.useEffect(() => {
     if (isEditing && !wasEditingRef.current) {
       editStartValueRef.current = initialValue;
       isCancelingRef.current = false;
+      isAutosavedRef.current = false;
     }
     wasEditingRef.current = isEditing;
   }, [isEditing, initialValue]);
 
   const debouncedSave = useDebouncedCallback((newValue: string) => {
     if (!readOnly) {
+      isAutosavedRef.current = true;
       cell.setValue(newValue);
     }
   }, 300);
@@ -167,13 +170,13 @@ export function LongTextCell<TData extends RowData>(
     clearDraft();
     const editStartValue = editStartValueRef.current;
     if (
-      !readOnly &&
+      isAutosavedRef.current &&
       getTextCellValue(getCurrentCellValue(cell)) !== editStartValue
     ) {
       cell.setValue(editStartValue);
     }
     cell.table.stopEditing();
-  }, [cell, readOnly, debouncedSave, clearDraft]);
+  }, [cell, debouncedSave, clearDraft]);
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {

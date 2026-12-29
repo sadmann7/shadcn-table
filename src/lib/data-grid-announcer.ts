@@ -1,6 +1,6 @@
 import type { SortingState } from "@tanstack/react-table";
 
-import type { PasteResult } from "@/lib/data-grid-types";
+import type { CellError, PasteResult } from "@/lib/data-grid-types";
 
 type Assertiveness = "polite" | "assertive";
 
@@ -54,6 +54,7 @@ export interface DataGridMessages {
   undone: (change: string) => string;
   redone: (change: string) => string;
   cellsPasted: (result: PasteResult) => string;
+  cellsRefused?: (cellErrors: CellError[]) => string;
 }
 
 const ANNOUNCE_DELAY_MS = 150;
@@ -101,6 +102,10 @@ export const defaultDataGridMessages: Required<DataGridMessages> = {
   rowsDeleted: (count) => `${pluralize(count, "row")} deleted`,
   undone: (change) => `Undo: ${change}`,
   redone: (change) => `Redo: ${change}`,
+  cellsRefused: ([cellError, ...others]) =>
+    others.length > 0
+      ? `Couldn't save ${pluralize(others.length + 1, "cell")}`
+      : `Couldn't save the cell: ${cellError?.message ?? ""}`,
   cellsPasted: ({ cellCount, addedRowCount, skippedCount }) =>
     [
       `${pluralize(cellCount, "cell")} pasted`,
