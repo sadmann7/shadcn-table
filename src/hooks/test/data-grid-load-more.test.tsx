@@ -262,6 +262,20 @@ describe.each([
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
+    it("stays quiet about a page that fails for the previous sort", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      await grid.scrollToRow(0);
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ data: getTricks(500) });
+      await grid.reject(0);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+      expect(document.body.textContent).not.toContain(
+        "Couldn't load more rows",
+      );
+    });
+
     it("stops at a failure when the app counts page loads as fetching", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
