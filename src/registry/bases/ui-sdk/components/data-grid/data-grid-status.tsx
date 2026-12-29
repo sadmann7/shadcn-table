@@ -5,6 +5,7 @@ import type * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
+import { LOAD_FAILED_TEXT } from "@/hooks/use-data-grid-load-more";
 import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/ui-sdk/ui/button";
@@ -124,9 +125,7 @@ export function DataGridLoadMoreRow<TData extends RowData>({
       >
         {isFailed ? (
           <>
-            <span role="alert" className="text-destructive">
-              Couldn't load more rows
-            </span>
+            <span className="text-destructive">{LOAD_FAILED_TEXT}</span>
             <Button
               variant="outline"
               size="sm"

@@ -5,6 +5,9 @@ import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
+import { announce } from "@/lib/data-grid-announcer";
+
+export const LOAD_FAILED_TEXT = "Couldn't load more rows";
 const SETTLE_MS = 50;
 const MAX_EMPTY_PAGE_COUNT = 10;
 
@@ -57,6 +60,7 @@ export function useDataGridLoadMore<TData extends RowData>({
     emptyPageCountRef.current = isEmpty ? emptyPageCountRef.current + 1 : 0;
     isFailed ||= emptyPageCountRef.current >= MAX_EMPTY_PAGE_COUNT;
     setLoadStatus(isFailed ? "failed" : "idle");
+    if (isFailed) announce(LOAD_FAILED_TEXT, { assertiveness: "assertive" });
   }
 
   const loadRef = useValueAsRef(load);

@@ -206,8 +206,12 @@ describe.each([
 
       const row = getLoadMoreRow();
       if (!row) throw new Error("The last row is missing");
-      expect(within(row).getByRole("alert").textContent).toBe(
-        "Couldn't load more rows",
+      expect(row.textContent).toContain("Couldn't load more rows");
+      await waitFor(() =>
+        expect(
+          document.querySelector('[data-live-announcer="assertive"]')
+            ?.textContent,
+        ).toBe("Couldn't load more rows"),
       );
       await grid.scrollToRow(88);
       expect(grid.loadMoreRows).toHaveBeenCalledOnce();
