@@ -116,6 +116,16 @@ interface ControlledQueryProps<
   initialState?: Omit<InitialTableState, QueryStateKey>;
 }
 
+interface SettledRows {
+  data: unknown;
+  queryKey: string;
+}
+
+interface FiltersDraft {
+  filters: ColumnFiltersState;
+  queryFiltersKey: string;
+}
+
 type UseDataTableProps<
   TData extends RowData,
   TConfig extends AnyDataTableConfig = AnyDataTableConfig<TData>,
@@ -131,16 +141,6 @@ type UseDataTableProps<
         rowCount?: never;
       })
   );
-
-interface SettledRows {
-  data: unknown;
-  queryKey: string;
-}
-
-interface FiltersDraft {
-  filters: ColumnFiltersState;
-  queryFiltersKey: string;
-}
 
 function useDataTable<
   TData extends RowData,

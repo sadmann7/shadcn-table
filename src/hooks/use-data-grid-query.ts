@@ -25,6 +25,11 @@ import {
 } from "@/lib/data-table-config";
 import { getColumnFiltersKey } from "@/lib/data-table-parsers";
 
+interface FiltersDraft {
+  filters: ColumnFiltersState;
+  queryFiltersKey: string;
+}
+
 interface UseDataGridQueryOptions<
   TData extends RowData,
   TConfig extends AnyDataTableConfig,
@@ -36,11 +41,6 @@ interface UseDataGridQueryOptions<
   batchUpdateDelay: number | undefined;
   state: Partial<TableState<DataGridFeatures>> | undefined;
   initialState: Partial<TableState<DataGridFeatures>> | undefined;
-}
-
-interface FiltersDraft {
-  filters: ColumnFiltersState;
-  queryFiltersKey: string;
 }
 
 export function useDataGridQuery<

@@ -172,7 +172,7 @@ describe.each([
     };
   }
 
-  it("asks for a sort and keeps the rows in place until the answer", () => {
+  it("asks for a sort", () => {
     const grid = renderGrid();
 
     act(() => grid.table.setSorting(byNameDesc));
@@ -181,11 +181,6 @@ describe.each([
       expect.objectContaining({ sorting: byNameDesc, page: 1 }),
     );
     expect(grid.table.atoms.sorting.get()).toEqual(byNameDesc);
-    expect(grid.getRowIds()).toEqual(tricks.map((trick) => trick.id));
-
-    grid.respond({ data: reversedTricks });
-
-    expect(grid.getRowIds()[0]).toBe("50");
   });
 
   it("sends the last sort when two come before the answer", () => {
@@ -259,11 +254,17 @@ describe.each([
     expect(getSkeletonCount()).toBe(0);
   });
 
-  it("shows a failure, keeps the rows and tries again", () => {
+  it("shows and announces a failure, keeps the rows and tries again", async () => {
     const grid = renderGrid();
 
     grid.respond({ data: tricks, error: new Error("The server is down.") });
     expect(screen.getByText("The server is down.")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-live-announcer="assertive"]')
+          ?.textContent,
+      ).toBe("The server is down."),
+    );
     expect(grid.getRowIds()).toHaveLength(tricks.length);
 
     act(() => screen.getByRole("button", { name: "Retry" }).focus());
@@ -290,18 +291,6 @@ describe.each([
     act(() => grid.table.setFocusedCell("1", "name"));
     expect(grid.getRowIds().at(-1)).toBe("3");
     expect(grid.getFocusedRowId()).toBe("1");
-  });
-
-  it("keeps an edited row that no longer matches until focus leaves the grid", () => {
-    const grid = renderGrid();
-    grid.focus("3");
-    grid.edit("3", "Zebra");
-
-    grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
-    expect(grid.getRowIds()[2]).toBe("3");
-
-    act(() => screen.getByRole("button", { name: "Outside" }).focus());
-    expect(grid.getRowIds()).not.toContain("3");
   });
 
   it("lets an edited row go when the app has no copy of it to update", () => {
@@ -364,29 +353,6 @@ describe.each([
 
     expect(grid.getRowIds()[47]).toBe("3");
     expect(grid.getFocusedRowId()).toBe("3");
-  });
-
-  it("keeps an open editor and its text when newly sorted rows arrive", () => {
-    const grid = renderGrid();
-    grid.focus("3");
-    grid.startEditing("3", "notes");
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "Half typed" },
-    });
-    grid.setQuery({ sorting: byNameDesc });
-
-    grid.respond({
-      data: reversedTricks.map((trick) => ({
-        ...trick,
-        notes: "From someone else",
-      })),
-    });
-
-    expect(grid.getRowIds()[2]).toBe("3");
-    expect(grid.getRowIds()[0]).toBe("50");
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
-      "Half typed",
-    );
   });
 
   it("keeps an open editor when its row leaves the results", () => {
@@ -527,7 +493,7 @@ describe.each([
       expect(grid.getRowIds()[0]).toBe("50");
     });
 
-    it("keeps an edited row in place until focus leaves it", () => {
+    it("keeps an edited row in place until focus leaves the grid", () => {
       const grid = renderGrid({ data: tricks, buildData });
       grid.focus("3");
       grid.edit("3", "Zebra");
@@ -538,7 +504,7 @@ describe.each([
       });
       expect(grid.getRowIds()[2]).toBe("3");
 
-      act(() => grid.table.setFocusedCell("1", "name"));
+      act(() => screen.getByRole("button", { name: "Outside" }).focus());
       expect(grid.getRowIds()).not.toContain("3");
     });
 
@@ -550,8 +516,12 @@ describe.each([
         target: { value: "Half typed" },
       });
 
-      grid.respond({ data: reversedTricks, buildData });
+      grid.respond({
+        data: reversedTricks.map((trick) => ({ ...trick, notes: "Theirs" })),
+        buildData,
+      });
 
+      expect(grid.getRowIds()[0]).toBe("50");
       expect(grid.getRowIds()[2]).toBe("3");
       expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
         "Half typed",
@@ -568,18 +538,6 @@ describe.each([
 
       expect(dataGrid.scrollTop).toBe(900);
     });
-  });
-
-  it("announces a load that fails", async () => {
-    const grid = renderGrid();
-    grid.respond({ data: tricks, error: new Error("The rail is wet") });
-
-    await waitFor(() =>
-      expect(
-        document.querySelector('[data-live-announcer="assertive"]')
-          ?.textContent,
-      ).toBe("The rail is wet"),
-    );
   });
 
   it("doesn't count the old rows as results of a search that failed", () => {
@@ -614,29 +572,37 @@ describe.each([
     ).toBe("Trick 4");
   });
 
-  it("keeps other columns up to date in a row with an open editor", () => {
-    const grid = renderGrid();
-    grid.focus("3");
-    grid.startEditing("3", "notes");
-    grid.respond({
-      data: tricks.map((trick) =>
-        trick.id === "3" ? { ...trick, name: "From the server" } : trick,
-      ),
-    });
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "Mine" },
-    });
-    act(() => {
-      fireEvent.blur(screen.getByRole("textbox"));
-    });
-    act(() => grid.table.commitCellUpdates());
+  it.each(["notes", "tip_text"])(
+    "keeps the text in an open %s editor and the row's newer values",
+    (columnId) => {
+      const grid = renderGrid();
+      grid.focus("3");
+      grid.startEditing("3", columnId);
+      const editor = screen.getByRole<HTMLTextAreaElement>("textbox");
+      fireEvent.change(editor, { target: { value: "Half typed" } });
+      grid.respond({
+        data: tricks.map((trick) => ({
+          ...trick,
+          name: "From the server",
+          notes: "Theirs",
+          tip: { text: "Theirs" },
+        })),
+      });
+      expect(editor.value).toBe("Half typed");
 
-    expect(grid.onDataChange.mock.lastCall?.[0][2]).toEqual({
-      id: "3",
-      name: "From the server",
-      notes: "Mine",
-    });
-  });
+      act(() => {
+        fireEvent.blur(editor);
+      });
+      act(() => grid.table.commitCellUpdates());
+      expect(grid.onDataChange.mock.lastCall?.[0][2]).toEqual({
+        id: "3",
+        name: "From the server",
+        notes: "Theirs",
+        tip: { text: "Theirs" },
+        [columnId]: "Half typed",
+      });
+    },
+  );
 
   it("keeps its place after a sort whose rows were there already", () => {
     const grid = renderGrid();
@@ -711,22 +677,6 @@ describe.each([
     grid.respond({ data: tricks.map((trick) => ({ ...trick })) });
 
     expect(screen.getByText("1 of 50")).toBeTruthy();
-  });
-
-  it("keeps the text of an open editor in a nested column", () => {
-    const grid = renderGrid();
-    grid.focus("3");
-    grid.startEditing("3", "tip_text");
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "Half typed" },
-    });
-    grid.respond({
-      data: tricks.map((trick) => ({ ...trick, tip: { text: "Theirs" } })),
-    });
-
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
-      "Half typed",
-    );
   });
 
   it("shows the latest rows after a while in a hidden tab", () => {

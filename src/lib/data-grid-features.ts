@@ -43,7 +43,6 @@ import type {
   DataChangeDetails,
   DataChangeReason,
   DataGridColumnMeta,
-  DataGridStatus,
   Direction,
   EditingCell,
   FileCellData,
@@ -57,6 +56,7 @@ import type {
   UndoRedoState,
   UpdateCellsOptions,
 } from "@/lib/data-grid-types";
+import type { DataTableStatus } from "@/lib/data-table-types";
 
 import {
   coreRowModelVersions,
@@ -167,7 +167,7 @@ interface TableState_DataGridData {
 
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
-  status?: DataGridStatus;
+  status?: DataTableStatus;
   rowsKey?: string;
   error?: unknown;
   onRetry?: () => void;
