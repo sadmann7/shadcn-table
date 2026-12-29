@@ -55,6 +55,7 @@ interface Server {
   isFetching?: boolean;
   error?: Error | null;
   buildData?: (data: Trick[]) => Trick[];
+  isCopied?: boolean;
 }
 
 describe.each([
@@ -87,11 +88,15 @@ describe.each([
     } = {};
 
     function Grid() {
-      const [{ buildData, ...server }, setServer] = React.useState(initial);
+      const [{ buildData, isCopied, ...server }, setServer] =
+        React.useState(initial);
+      const [copy, setCopy] = React.useState(initial.data);
+      if (isCopied && copy !== server.data) setCopy(server.data);
+      const data = isCopied ? copy : server.data;
       const [query, setQuery] = React.useState(config.defaultQuery);
       const dataGrid = useDataGrid({
         ...server,
-        data: buildData && server.data ? buildData(server.data) : server.data,
+        data: buildData && data ? buildData(data) : data,
         columns,
         getRowId: (row) => row.id,
         enableSearch: true,
@@ -483,6 +488,7 @@ describe.each([
   describe.each([
     ["a new array", (data: Trick[]) => [...data]],
     ["new row objects", (data: Trick[]) => data.map((row) => ({ ...row }))],
+    ["the same array", undefined],
   ])("given %s on every render", (_name, buildData) => {
     it("sorts once the answer arrives", () => {
       const grid = renderGrid({ data: tricks, buildData });
@@ -496,6 +502,15 @@ describe.each([
       grid.respond({ data: reversedTricks, buildData });
       expect(grid.getRowIds()[0]).toBe("50");
       expect(dataGrid.scrollTop).toBe(0);
+    });
+
+    it("takes rows the app swaps in while it renders", () => {
+      const grid = renderGrid({ data: tricks, buildData, isCopied: true });
+
+      act(() => grid.table.setSorting(byNameDesc));
+      grid.respond({ data: reversedTricks, buildData, isCopied: true });
+
+      expect(grid.getRowIds()[0]).toBe("50");
     });
 
     it("keeps an edited row in place until focus leaves it", () => {

@@ -3,6 +3,8 @@ import type { RowData } from "@tanstack/react-table";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import * as React from "react";
 
+const MAX_PASS_COUNT = 5;
+
 type GetRowId<TData> = (row: TData, index: number) => string;
 
 interface ActiveRow {
@@ -21,7 +23,7 @@ interface ShownRows<TData> {
   rowsKey: string;
   isFetched: boolean;
   heldRow: HeldRow<TData> | null;
-  isFromRender: boolean;
+  passCount: number;
 }
 
 interface UseDataGridHeldRowOptions<TData> {
@@ -53,16 +55,17 @@ export function useDataGridHeldRow<TData extends RowData>({
     rowsKey,
     isFetched: false,
     heldRow: null,
-    isFromRender: false,
+    passCount: 0,
   });
   const committedRef = React.useRef(shown);
   useIsoLayoutEffect(() => {
     committedRef.current = shown;
   });
 
-  // oxlint-disable-next-line react/refs -- rows built during render are new in every pass, so one render takes them once
-  const isTaken = shown.isFromRender && shown !== committedRef.current;
-  const isChanged = !isTaken && !getIsSameRows(data, shown.data);
+  // oxlint-disable-next-line react/refs -- rows built during render are new in every pass, which would never end
+  const passCount = shown === committedRef.current ? 0 : shown.passCount;
+  const isChanged =
+    passCount < MAX_PASS_COUNT && !getIsSameRows(data, shown.data);
   const isNewKey = rowsKey !== shown.rowsKey;
   // Cached rows can show long before their refresh ends.
   const isReplaced =
@@ -89,7 +92,7 @@ export function useDataGridHeldRow<TData extends RowData>({
             rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
             isFetched,
             heldRow,
-            isFromRender: true,
+            passCount: passCount + 1,
           },
           getRowId,
         ),
@@ -107,7 +110,7 @@ export function useDataGridHeldRow<TData extends RowData>({
             {
               ...current,
               heldRow: { ...current.heldRow, isEditing: false },
-              isFromRender: false,
+              passCount: 0,
             },
             getRowId,
           )
@@ -119,10 +122,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     const { heldRow } = committedRef.current;
     if (!heldRow) return null;
     setShown((current) =>
-      getShownRows(
-        { ...current, heldRow: null, isFromRender: false },
-        getRowId,
-      ),
+      getShownRows({ ...current, heldRow: null, passCount: 0 }, getRowId),
     );
     const { rowId } = heldRow;
     const index = getRowIndex(shown.data, rowId, getRowId);
