@@ -938,7 +938,7 @@ function useDataGrid<
       rows,
       viewKey,
       rowsKey,
-      hasMoreRows: !!currentTable.options.loadMoreRows,
+      hasMoreRows: !!propsRef.current.loadMoreRows,
       firstColumnId,
       lastColumnId,
     };
@@ -1051,10 +1051,7 @@ function useDataGrid<
         previousView.rows.at(-1)?.id
     ) {
       announce(
-        messagesRef.current.rowsLoaded(
-          rows.length,
-          currentTable.options.rowCount,
-        ),
+        messagesRef.current.rowsLoaded(rows.length, propsRef.current.rowCount),
       );
     }
 
@@ -1529,10 +1526,10 @@ function useDataGrid<
       if (isCtrlPressed && !shiftKey && key === "a") {
         event.preventDefault();
         currentTable.selectAllDataCells();
-        if (currentTable.options.loadMoreRows) {
+        if (propsRef.current.loadMoreRows) {
           const message = messagesRef.current.loadedRowsSelected(
             currentTable.getRowModel().rows.length,
-            currentTable.options.rowCount,
+            propsRef.current.rowCount,
           );
           announce(message);
           toastSilently(message);
@@ -1698,6 +1695,7 @@ function useDataGrid<
       skipDataGridTabStop,
       focusEntryCell,
       messagesRef,
+      propsRef,
     ],
   );
 
@@ -2202,12 +2200,12 @@ function useDataGrid<
           ? -1
           : getRowDisplayIndex(currentTable, changedRowId);
       const isAllSelected = currentTable.getIsAllRowsSelected();
-      const hasMoreRows = !!currentTable.options.loadMoreRows;
+      const hasMoreRows = !!propsRef.current.loadMoreRows;
       const message = getRowSelectionMessage(messagesRef.current, {
         selectedCount,
         isAllSelected,
         hasMoreRows,
-        rowCount: currentTable.options.rowCount,
+        rowCount: propsRef.current.rowCount,
         changedCount,
         changedRowNumber: displayIndex === -1 ? null : displayIndex + 1,
         isChangedRowSelected:
@@ -2221,7 +2219,7 @@ function useDataGrid<
     });
 
     return () => subscription.unsubscribe();
-  }, [rowSelectionAtom, messagesRef]);
+  }, [rowSelectionAtom, messagesRef, propsRef]);
 
   React.useEffect(() => {
     let prevPasteDialogOpen = pasteDialogAtom.get().open;

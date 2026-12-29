@@ -93,11 +93,7 @@ describe.each([
 
       function Grid() {
         const [{ hasMoreRows = true, ...props }, setProps] =
-          React.useState<GridProps>({
-            data: getTricks(0),
-            rowCount: ROW_COUNT,
-            ...initialProps,
-          });
+          React.useState<GridProps>({ data: undefined, hasMoreRows: false });
         const [query, setQuery] = React.useState(config.defaultQuery);
         const dataGrid = useDataGrid({
           ...props,
@@ -124,6 +120,12 @@ describe.each([
       const setProps = (patch: Partial<GridProps>) =>
         act(() => grid.setProps?.((props) => ({ ...props, ...patch })));
 
+      setProps({
+        data: getTricks(0),
+        hasMoreRows: true,
+        rowCount: ROW_COUNT,
+        ...initialProps,
+      });
       return {
         table,
         loadMoreRows,
