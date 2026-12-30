@@ -331,6 +331,13 @@ describe.each([
       expect(grid.loadMoreRows).not.toHaveBeenCalled();
     });
 
+    it("ends once every row is loaded after a sort that changed no rows", () => {
+      const grid = renderGrid();
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ hasMoreRows: false });
+      expect(getLoadMoreRow()).toBeNull();
+    });
+
     it("starts over for rows of a new sort that need no wait", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);

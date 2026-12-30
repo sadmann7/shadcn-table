@@ -195,7 +195,15 @@ function useDataGrid<
   const [hadMoreRows, setHadMoreRows] = React.useState(
     !!gridProps.loadMoreRows,
   );
-  const hasMoreRows = isAwaitingRows ? hadMoreRows : !!gridProps.loadMoreRows;
+  const status = getDataTableStatus({
+    hasData: dataProp !== undefined,
+    isFetching: query.isRequesting || query.isAwaitingSend,
+    hasError,
+  });
+  const hasMoreRows =
+    isAwaitingRows && status !== "idle"
+      ? hadMoreRows
+      : !!gridProps.loadMoreRows;
   if (hasMoreRows !== hadMoreRows) setHadMoreRows(hasMoreRows);
   const props = {
     ...gridProps,
@@ -203,11 +211,7 @@ function useDataGrid<
     rowsKey,
     isAwaitingRows,
     hasMoreRows,
-    status: getDataTableStatus({
-      hasData: dataProp !== undefined,
-      isFetching: query.isRequesting || query.isAwaitingSend,
-      hasError,
-    }),
+    status,
   };
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
