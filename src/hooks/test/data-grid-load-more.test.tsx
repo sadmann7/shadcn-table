@@ -262,6 +262,16 @@ describe.each([
       expect(getPlaceholderRows()).toBeNull();
     });
 
+    it("doesn't load ahead for a new sort from where the last one was", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(60);
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      grid.sort({ data: getTricks(500) });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.getByRole("grid").scrollTop).toBe(0);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+    });
+
     it("keeps the placeholders still, and the view in place, on a failure", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(150);
@@ -361,6 +371,7 @@ describe.each([
       await grid.scrollToRow(90);
       act(() => grid.table.setSorting([{ id: "name", desc: true }]));
       grid.setProps({ data: getTricks(500, 5) });
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       act(() => grid.table.setSorting([]));
       grid.setProps({ data: getTricks(0) });
       await grid.scrollToRow(90);
@@ -427,6 +438,7 @@ describe.each([
       await grid.scrollToRow(90);
       await grid.reject(0);
       grid.sort({});
+      await grid.scrollToRow(80);
 
       await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");

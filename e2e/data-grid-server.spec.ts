@@ -39,9 +39,11 @@ test("people can scroll past the last row and stay there as rows arrive", async 
 });
 
 test("a failure shows where people scrolled to", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 720 });
   const grid = page.getByRole("grid", { name: "People" });
   await page.getByRole("switch", { name: "Fail the next load" }).click();
   await scrollToEnd(page);
+  await grid.evaluate((element) => element.scrollBy({ left: 1000 }));
   const retry = grid.getByRole("button", { name: "Retry" });
   await expect(retry).toBeInViewport({ ratio: 1 });
 

@@ -118,15 +118,19 @@ export function DataGridPlaceholderRows<TData extends RowData>({
   isLoading,
   style,
 }: DataGridPlaceholderRowsProps<TData>) {
-  const columns = table.getVisibleLeafColumns();
-  const rowLines = `repeating-linear-gradient(transparent 0 ${rowSize - 1}px, var(--border) ${rowSize - 1}px ${rowSize}px)`;
+  const columns = [
+    ...table.getStartVisibleLeafColumns(),
+    ...table.getCenterVisibleLeafColumns(),
+    ...table.getEndVisibleLeafColumns(),
+  ];
+  const background = `linear-gradient(transparent ${rowSize - 1}px, var(--border) 0) 0 0 / 100% ${rowSize}px var(--background)`;
 
   return (
     <div
       aria-hidden="true"
       data-slot="data-grid-placeholder-rows"
-      className="absolute inset-x-0 flex bg-background"
-      style={{ ...style, backgroundImage: rowLines }}
+      className="absolute inset-x-0 flex"
+      style={{ ...style, background }}
     >
       {getWindowedColumns(columns, columnWindow).map((entry) => {
         if (entry.type === "spacer") {
@@ -156,16 +160,16 @@ export function DataGridPlaceholderRows<TData extends RowData>({
             })}
             style={{
               ...getColumnPinningStyle(column),
-              background: `${rowLines} var(--background)`,
+              background,
             }}
           >
             <Skeleton
               className={cn(
-                "h-full rounded-none bg-transparent motion-reduce:animate-none",
+                "h-full rounded-none motion-reduce:animate-none",
                 !isLoading && "animate-none",
               )}
               style={{
-                backgroundImage: `repeating-linear-gradient(transparent 0 8px, var(--muted) 8px ${rowSize - 9}px, transparent ${rowSize - 9}px ${rowSize}px)`,
+                background: `linear-gradient(transparent 8px, var(--muted) 0 ${rowSize - 9}px, transparent 0) 0 0 / 100% ${rowSize}px`,
               }}
             />
           </div>

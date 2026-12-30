@@ -594,18 +594,20 @@ function DataGridViewport<TData extends RowData>({
     loadMoreStatus === "idle";
   const loadMoreRowsRef = useValueAsRef(loadMoreRows);
   React.useEffect(() => {
-    if (canLoadMore) void loadMoreRowsRef.current?.();
-  }, [canLoadMore, loadMoreRowsRef]);
+    if (!canLoadMore) return;
+    // A new query scrolls to the top before the virtualizer knows.
+    if (scrollOffset > 0 && dataGridRef.current?.scrollTop === 0) return;
+    void loadMoreRowsRef.current?.();
+  }, [canLoadMore, scrollOffset, dataGridRef, loadMoreRowsRef]);
   const totalRowCount = hasMoreRows
     ? Math.max(rowCount ?? rows.length + 1, rows.length)
     : rows.length;
 
   const bodyRef = React.useRef<HTMLDivElement>(null);
-  const prevPlaceholderRowCountRef = React.useRef(0);
+  const prevRowCountsRef = React.useRef({ loaded: 0, shown: 0 });
   useIsoLayoutEffect(() => {
-    const hasFewerPlaceholders =
-      placeholderRowCount < prevPlaceholderRowCountRef.current;
-    prevPlaceholderRowCountRef.current = placeholderRowCount;
+    const prev = prevRowCountsRef.current;
+    prevRowCountsRef.current = { loaded: rows.length, shown: shownRowCount };
     const bodySize = shownRowCount * rowSize;
     const viewportEnd =
       scrollOffset +
@@ -613,7 +615,8 @@ function DataGridViewport<TData extends RowData>({
       insets.start -
       insets.end;
     if (
-      !hasFewerPlaceholders ||
+      rows.length < prev.loaded ||
+      shownRowCount >= prev.shown ||
       scrollOffset >= bodySize ||
       viewportEnd <= bodySize ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -785,8 +788,9 @@ function DataGridViewport<TData extends RowData>({
       {/* Firefox loses track of sticky rows in the contained body. */}
       {placeholderRowCount > 0 && status !== "error" && (
         <div
-          className="absolute inset-x-0"
+          className="absolute inset-s-0 min-w-full"
           style={{
+            width: table.getTotalSize(),
             top: insets.headerHeight + rows.length * rowSize,
             height: placeholderRowCount * rowSize,
           }}
