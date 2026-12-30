@@ -560,6 +560,10 @@
           "type": "registry:hook"
         },
         {
+          "path": "src/hooks/use-data-grid-load-more.ts",
+          "type": "registry:hook"
+        },
+        {
           "path": "src/hooks/use-data-grid-query.ts",
           "type": "registry:hook"
         },

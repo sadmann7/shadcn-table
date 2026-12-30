@@ -85,6 +85,7 @@ import {
   getPastedDecimalMark,
   getRowDisplayIndex,
   getRowHeightValue,
+  getSkippedRowsText,
   getTabTargetCell,
   parsePastedCellValue,
   parseTsv,
@@ -168,8 +169,12 @@ interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
   filterVariants?: Record<string, string>;
+  hasMoreRows?: boolean;
+  loadMoreStatus?: "idle" | "loading" | "failed";
   error?: unknown;
   onRetry?: () => void;
+  rowCount?: number;
+  loadMoreRows?: () => Promise<unknown>;
   onDataChange?: (data: TData[], details: DataChangeDetails<TData>) => void;
   batchUpdateDelay?: number;
   createRow?: (
@@ -2316,8 +2321,9 @@ async function pasteCells(
     let addedRowCount = 0;
     let addedRowsEntry: HistoryEntry | null = null;
     const rowsNeeded = target.values.length - rowIds.length;
+    const skippedRowCount = table.options.hasMoreRows ? rowsNeeded : 0;
 
-    if (rowsNeeded > 0 && createRow) {
+    if (rowsNeeded > 0 && createRow && skippedRowCount === 0) {
       if (!expandRows && !pasteDialog.clipboardText) {
         table.setPasteDialog({ open: true, rowsNeeded, clipboardText });
         return;
@@ -2426,8 +2432,13 @@ async function pasteCells(
 
       notify?.({
         variant: "success",
-        message: `${pluralizeCells(updates.length)} pasted${skippedCount > 0 ? `, ${skippedCount} skipped` : ""}`,
-        paste: { cellCount: updates.length, addedRowCount, skippedCount },
+        message: `${pluralizeCells(updates.length)} pasted${skippedCount > 0 ? `, ${skippedCount} skipped` : ""}${skippedRowCount > 0 ? `, ${getSkippedRowsText(skippedRowCount)}` : ""}`,
+        paste: {
+          cellCount: updates.length,
+          addedRowCount,
+          skippedCount,
+          ...(skippedRowCount > 0 && { skippedRowCount }),
+        },
       });
     } else if (skippedCount > 0) {
       notify?.({

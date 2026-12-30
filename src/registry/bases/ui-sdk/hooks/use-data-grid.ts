@@ -41,6 +41,7 @@ import type {
 
 import { useDataGridColumnDrag } from "@/hooks/use-data-grid-column-drag";
 import { useDataGridHeldRow } from "@/hooks/use-data-grid-held-row";
+import { useDataGridLoadMore } from "@/hooks/use-data-grid-load-more";
 import { useDataGridQuery } from "@/hooks/use-data-grid-query";
 import {
   announce,
@@ -124,7 +125,13 @@ type QueryOptionKey =
 
 interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features" | "data" | "status" | "manualSearch" | "filterVariants"
+  | "features"
+  | "data"
+  | "status"
+  | "hasMoreRows"
+  | "loadMoreStatus"
+  | "manualSearch"
+  | "filterVariants"
 > {
   data: readonly TData[] | undefined;
   queryState?: undefined;
@@ -186,15 +193,6 @@ function useDataGrid<
     initialState: gridProps.initialState,
   });
   const { columns } = query;
-  const props = {
-    ...gridProps,
-    ...query.options,
-    status: getDataTableStatus({
-      hasData: dataProp !== undefined,
-      isFetching: query.isRequesting || query.isAwaitingSend,
-      hasError,
-    }),
-  };
   const [pendingEdit, setPendingEdit] = React.useState<{
     from: readonly TData[] | undefined;
     to: TData[];
@@ -213,6 +211,34 @@ function useDataGrid<
   });
   const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
   const isServerRef = useValueAsRef(queryState !== undefined);
+  const isAwaitingRows = query.rowsKey !== rowsKey;
+  const [hadMoreRows, setHadMoreRows] = React.useState(false);
+  const hasMoreRows = isAwaitingRows ? hadMoreRows : !!gridProps.loadMoreRows;
+  if (hasMoreRows !== hadMoreRows) setHadMoreRows(hasMoreRows);
+  const loadMore = useDataGridLoadMore({
+    loadMoreRows: gridProps.loadMoreRows,
+    data: dataProp,
+    rowsKey,
+    isAwaitingRows,
+    isFetching,
+    isFetchingKnown: isFetchingProp !== undefined,
+    error: gridProps.error,
+    getRowId: gridProps.getRowId,
+  });
+  const props = {
+    ...gridProps,
+    ...query.options,
+    error: loadMore.error,
+    loadMoreRows: gridProps.loadMoreRows && loadMore.onLoadMore,
+    loadMoreStatus: loadMore.status,
+    hasMoreRows,
+    status: getDataTableStatus({
+      hasData: dataProp !== undefined,
+      isFetching:
+        loadMore.isFetching || query.isAwaitingAnswer || query.isAwaitingSend,
+      hasError: loadMore.error !== undefined && loadMore.error !== null,
+    }),
+  };
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const [wasFetching, setWasFetching] = React.useState(isFetching);
   if (queryState && wasFetching !== isFetching) {
@@ -255,6 +281,7 @@ function useDataGrid<
     rows: { id: string }[];
     viewKey: string;
     rowsKey: string;
+    hasMoreRows: boolean;
     firstColumnId: string | undefined;
     lastColumnId: string | undefined;
   } | null>(null);
@@ -958,6 +985,7 @@ function useDataGrid<
       rows,
       viewKey,
       rowsKey,
+      hasMoreRows,
       firstColumnId,
       lastColumnId,
     };
@@ -1080,6 +1108,18 @@ function useDataGrid<
         if (focusedCell) focusCellElement(focusedCell, false);
         else container?.focus({ preventScroll: true });
       }
+    }
+
+    if (
+      previousView.hasMoreRows &&
+      !isNewQuery &&
+      rows.length > previousView.rows.length &&
+      getFocusedCellPosition(cellSelection)?.rowId ===
+        previousView.rows.at(-1)?.id
+    ) {
+      announce(
+        messagesRef.current.rowsLoaded(rows.length, propsRef.current.rowCount),
+      );
     }
 
     if (isNewQuery && !currentTable.getEditingCell()) {
@@ -1552,6 +1592,14 @@ function useDataGrid<
       if (isCtrlPressed && !shiftKey && key === "a") {
         event.preventDefault();
         currentTable.selectAllDataCells();
+        if (propsRef.current.hasMoreRows) {
+          const message = messagesRef.current.loadedRowsSelected(
+            currentTable.getRowModel().rows.length,
+            propsRef.current.rowCount,
+          );
+          announce(message);
+          toastSilently(message);
+        }
         return;
       }
 
@@ -1712,6 +1760,8 @@ function useDataGrid<
       onColumnHeaderKeyDown,
       skipDataGridTabStop,
       focusEntryCell,
+      messagesRef,
+      propsRef,
     ],
   );
 
@@ -2227,19 +2277,27 @@ function useDataGrid<
         changedRowId === null
           ? -1
           : getRowDisplayIndex(currentTable, changedRowId);
+      const isAllSelected = currentTable.getIsAllRowsSelected();
+      const { hasMoreRows } = propsRef.current;
       const message = getRowSelectionMessage(messagesRef.current, {
         selectedCount,
-        isAllSelected: currentTable.getIsAllRowsSelected(),
+        isAllSelected,
+        hasMoreRows,
+        rowCount: propsRef.current.rowCount,
         changedCount,
         changedRowNumber: displayIndex === -1 ? null : displayIndex + 1,
         isChangedRowSelected:
           changedRowId !== null && !!rowSelection[changedRowId],
       });
-      if (message) announce(message);
+      if (!message) return;
+      announce(message);
+      if (isAllSelected && hasMoreRows && changedCount > 1) {
+        toastSilently(message);
+      }
     });
 
     return () => subscription.unsubscribe();
-  }, [rowSelectionAtom, messagesRef]);
+  }, [rowSelectionAtom, messagesRef, propsRef]);
 
   React.useEffect(() => {
     let prevPasteDialogOpen = pasteDialogAtom.get().open;

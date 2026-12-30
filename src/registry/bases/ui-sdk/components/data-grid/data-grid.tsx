@@ -49,6 +49,7 @@ import {
 import { DataGridSearch } from "@/registry/bases/ui-sdk/components/data-grid/data-grid-search";
 import {
   DataGridErrorNotice,
+  DataGridLoadMoreRow,
   DataGridSkeletonRows,
 } from "@/registry/bases/ui-sdk/components/data-grid/data-grid-status";
 import { IconPlaceholder } from "@/registry/icons/icon-placeholder";
@@ -244,7 +245,10 @@ function DataGridViewport<TData extends RowData>({
   const isColumnVirtualizationEnabled =
     !stretchColumns && headerGroups.length === 1;
   const canEditCells = table.getCanEditCells();
-  const status = table.options.status;
+  const { status, hasMoreRows, rowCount, loadMoreRows, loadMoreStatus } =
+    table.options;
+  const loadMoreRowSize =
+    hasMoreRows && (status === "idle" || status === "refreshing") ? rowSize : 0;
   const skeletonRowCount =
     status === "loading" && rows.length === 0
       ? Math.floor((height - insets.start - insets.end) / rowSize)
@@ -364,7 +368,8 @@ function DataGridViewport<TData extends RowData>({
     getItemKey: getRowKey,
     estimateSize: () => rowSize,
     scrollPaddingStart: VIEWPORT_OFFSET,
-    scrollPaddingEnd: insets.start + insets.end + VIEWPORT_OFFSET,
+    scrollPaddingEnd:
+      insets.start + insets.end + VIEWPORT_OFFSET + loadMoreRowSize,
   });
 
   const columnRangeExtractor = React.useCallback(
@@ -557,6 +562,25 @@ function DataGridViewport<TData extends RowData>({
   );
 
   const virtualRows = rowVirtualizer.getVirtualItems();
+  const { startIndex, endIndex } = rowVirtualizer.range ?? {
+    startIndex: 0,
+    endIndex: 0,
+  };
+  const isLastScreen =
+    !!rowVirtualizer.scrollRect?.height &&
+    endIndex * 2 - startIndex >= rows.length - 1;
+  const canLoadMore =
+    !!loadMoreRows &&
+    isLastScreen &&
+    status === "idle" &&
+    loadMoreStatus === "idle";
+  const loadMoreRowsRef = useValueAsRef(loadMoreRows);
+  React.useEffect(() => {
+    if (canLoadMore) void loadMoreRowsRef.current?.();
+  }, [canLoadMore, loadMoreRowsRef]);
+  const totalRowCount = hasMoreRows
+    ? Math.max(rowCount ?? rows.length + 1, rows.length)
+    : rows.length;
   const focusedRowId = table.getFocusedCell()?.row.id;
   const mountedRowKeysRef = React.useRef(new Map<string, number>());
   const pinnedRowIndex = pinnedRowIndexRef.current;
@@ -612,7 +636,11 @@ function DataGridViewport<TData extends RowData>({
       aria-label={ariaLabel || (ariaLabelledBy ? undefined : "Data grid")}
       aria-labelledby={ariaLabelledBy || undefined}
       aria-describedby={ariaDescribedBy}
-      aria-rowcount={rows.length + headerRowCount + (hasFooter ? 1 : 0)}
+      aria-rowcount={
+        hasMoreRows && rowCount === undefined
+          ? -1
+          : totalRowCount + headerRowCount + (hasFooter ? 1 : 0)
+      }
       aria-colcount={visibleColumnCount}
       aria-multiselectable="true"
       data-slot="data-grid"
@@ -648,7 +676,7 @@ function DataGridViewport<TData extends RowData>({
         style={{
           ...dataGridBodyProps.style,
           ...(isEditorBehindPinned && { contain: "none" }),
-          height: `${rowVirtualizer.getTotalSize() + skeletonRowCount * rowSize}px`,
+          height: `${rowVirtualizer.getTotalSize() + skeletonRowCount * rowSize + loadMoreRowSize}px`,
         }}
       >
         {skeletonRowCount > 0 && (
@@ -691,6 +719,17 @@ function DataGridViewport<TData extends RowData>({
             </DataGridEditorLayerContext>
           </DataGridRowContext>
         </div>
+        {loadMoreRowSize > 0 && (
+          <DataGridLoadMoreRow
+            table={table}
+            dataGridRef={dataGridRef}
+            aria-rowindex={headerRowCount + rows.length + 1}
+            style={{
+              top: rowVirtualizer.getTotalSize(),
+              height: loadMoreRowSize,
+            }}
+          />
+        )}
       </div>
       <div
         ref={setEditorLayer}
@@ -709,7 +748,7 @@ function DataGridViewport<TData extends RowData>({
         >
           <div
             role="row"
-            aria-rowindex={headerRowCount + rows.length + 1}
+            aria-rowindex={headerRowCount + totalRowCount + 1}
             data-slot="data-grid-add-row"
             tabIndex={-1}
             className="flex w-full"

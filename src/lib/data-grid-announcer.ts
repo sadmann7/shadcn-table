@@ -2,6 +2,8 @@ import type { SortingState } from "@tanstack/react-table";
 
 import type { PasteResult } from "@/lib/data-grid-types";
 
+import { getSkippedRowsText } from "@/lib/data-grid-utils";
+
 type Assertiveness = "polite" | "assertive";
 
 export interface AnnounceOptions {
@@ -32,6 +34,8 @@ export interface RowSelectionChange {
   changedCount: number;
   changedRowNumber: number | null;
   isChangedRowSelected: boolean;
+  hasMoreRows?: boolean;
+  rowCount?: number;
 }
 
 export interface HistoryChange {
@@ -48,6 +52,8 @@ export interface DataGridMessages {
   rowDeselected: (rowNumber: number) => string;
   rowsSelected: (count: number) => string;
   allRowsSelected: (count: number) => string;
+  loadedRowsSelected?: (count: number, rowCount?: number) => string;
+  rowsLoaded?: (count: number, rowCount?: number) => string;
   cellsEdited: (count: number, columnLabel: string | null) => string;
   rowsAdded: (count: number) => string;
   rowsDeleted: (count: number) => string;
@@ -93,6 +99,14 @@ export const defaultDataGridMessages: Required<DataGridMessages> = {
   rowsSelected: (count) =>
     count === 0 ? "No rows selected" : `${pluralize(count, "row")} selected`,
   allRowsSelected: () => "All rows selected",
+  loadedRowsSelected: (count, rowCount) =>
+    rowCount === undefined
+      ? `${pluralize(count, "loaded row")} selected`
+      : `${count.toLocaleString()} of ${pluralize(rowCount, "row")} selected`,
+  rowsLoaded: (count, rowCount) =>
+    rowCount === undefined
+      ? `${pluralize(count, "row")} loaded`
+      : `${count.toLocaleString()} of ${pluralize(rowCount, "row")} loaded`,
   cellsEdited: (count, columnLabel) =>
     count === 1 && columnLabel
       ? `${columnLabel} updated`
@@ -101,11 +115,17 @@ export const defaultDataGridMessages: Required<DataGridMessages> = {
   rowsDeleted: (count) => `${pluralize(count, "row")} deleted`,
   undone: (change) => `Undo: ${change}`,
   redone: (change) => `Redo: ${change}`,
-  cellsPasted: ({ cellCount, addedRowCount, skippedCount }) =>
+  cellsPasted: ({
+    cellCount,
+    addedRowCount,
+    skippedCount,
+    skippedRowCount = 0,
+  }) =>
     [
       `${pluralize(cellCount, "cell")} pasted`,
       skippedCount > 0 ? `${skippedCount.toLocaleString()} skipped` : "",
       addedRowCount > 0 ? `${pluralize(addedRowCount, "row")} added` : "",
+      skippedRowCount > 0 ? getSkippedRowsText(skippedRowCount) : "",
     ]
       .filter(Boolean)
       .join(", "),
@@ -147,16 +167,21 @@ export function mergeHistoryChanges(
 }
 
 export function getRowSelectionMessage(
-  messages: DataGridMessages,
+  messages: Required<DataGridMessages>,
   {
     selectedCount,
     isAllSelected,
     changedCount,
     changedRowNumber,
     isChangedRowSelected,
+    hasMoreRows,
+    rowCount,
   }: RowSelectionChange,
 ) {
   if (changedCount === 0) return null;
+  if (isAllSelected && hasMoreRows) {
+    return messages.loadedRowsSelected(selectedCount, rowCount);
+  }
   if (isAllSelected) return messages.allRowsSelected(selectedCount);
   if (changedCount === 1 && changedRowNumber !== null) {
     return isChangedRowSelected

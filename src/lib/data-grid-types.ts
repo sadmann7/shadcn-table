@@ -232,6 +232,7 @@ export interface PasteResult {
   cellCount: number;
   addedRowCount: number;
   skippedCount: number;
+  skippedRowCount?: number;
 }
 
 export interface ClipboardNotice {

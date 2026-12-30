@@ -7,9 +7,12 @@ import * as React from "react";
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
 import { announce } from "@/lib/data-grid-announcer";
+import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/base/ui/button";
 import { Skeleton } from "@/registry/bases/base/ui/skeleton";
+
+const LOAD_FAILED_TEXT = "Couldn't load more rows";
 
 interface DataGridErrorNoticeProps<TData extends RowData> {
   table: ReactTable<DataGridFeatures, TData, unknown>;
@@ -85,4 +88,66 @@ export function DataGridSkeletonRows<TData extends RowData>({
       ))}
     </div>
   ));
+}
+
+interface DataGridLoadMoreRowProps<TData extends RowData> extends Pick<
+  React.ComponentProps<"div">,
+  "aria-rowindex" | "style"
+> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  dataGridRef: React.RefObject<HTMLDivElement | null>;
+}
+
+export function DataGridLoadMoreRow<TData extends RowData>({
+  table,
+  dataGridRef,
+  ...props
+}: DataGridLoadMoreRowProps<TData>) {
+  const { loadMoreRows, loadMoreStatus } = table.options;
+  const isFailed = loadMoreStatus === "failed";
+
+  React.useEffect(() => {
+    if (isFailed) announce(LOAD_FAILED_TEXT, { assertiveness: "assertive" });
+  }, [isFailed]);
+
+  function onRetryClick() {
+    void loadMoreRows?.();
+    const dataGrid = dataGridRef.current;
+    const cell = table.getFocusedCell();
+    const cellElement =
+      dataGrid && cell && getCellElement(dataGrid, cell.row.id, cell.column.id);
+    const target = cellElement ? getCellFocusTarget(cellElement) : dataGrid;
+    target?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div
+      role="row"
+      data-slot="data-grid-load-more-row"
+      className="absolute inset-s-0 flex w-full"
+      {...props}
+    >
+      <div
+        role="gridcell"
+        aria-colspan={table.getVisibleLeafColumns().length}
+        className="sticky inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground"
+      >
+        {isFailed ? (
+          <>
+            <span className="text-destructive">{LOAD_FAILED_TEXT}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 px-2"
+              onClick={onRetryClick}
+            >
+              Retry
+            </Button>
+          </>
+        ) : (
+          "Loading more rows"
+        )}
+      </div>
+    </div>
+  );
 }
