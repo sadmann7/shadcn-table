@@ -8,6 +8,7 @@ interface HeldRow<TData> {
   rowId: string;
   index: number;
   original: TData;
+  dataRow: TData | undefined;
 }
 
 interface UseDataGridHeldRowOptions<TData> {
@@ -55,6 +56,10 @@ export function useDataGridHeldRow<TData extends RowData>({
     if (isEnabled) lastRowsRef.current = rows;
   });
 
+  function holdRow(row: Omit<HeldRow<TData>, "dataRow"> | null) {
+    setHeldRow(row && { ...row, dataRow: getDataRow(row.rowId) });
+  }
+
   function updateHeldRow(rows: TData[]) {
     setHeldRow((current) => {
       const original = current && rows[getRowIndex(rows, current.rowId)];
@@ -65,9 +70,9 @@ export function useDataGridHeldRow<TData extends RowData>({
   // The held row is the one from before the edit, so it mustn't overwrite newer values.
   function getEditedRows(rows: TData[]) {
     if (!heldRow) return rows;
-    const { rowId, original } = heldRow;
-    const newRow = data?.[getRowIndex(data, rowId)];
-    if (newRow === undefined || newRow === original) return rows;
+    const { rowId, original, dataRow } = heldRow;
+    const newRow = getDataRow(rowId);
+    if (!newRow || newRow === original || newRow === dataRow) return rows;
     const previousValues = original as Record<string, unknown>;
     return rows.map((row, index) => {
       if (getRowId?.(row, index) !== rowId) return row;
@@ -78,6 +83,10 @@ export function useDataGridHeldRow<TData extends RowData>({
     });
   }
 
+  function getDataRow(rowId: string) {
+    return data?.[getRowIndex(data, rowId)];
+  }
+
   function getRowIndex(rows: readonly TData[], rowId: string) {
     return rows.findIndex((row, index) => getRowId?.(row, index) === rowId);
   }
@@ -85,7 +94,7 @@ export function useDataGridHeldRow<TData extends RowData>({
   return {
     rows,
     rowsKey: shownRowsKey,
-    setHeldRow,
+    holdRow,
     updateHeldRow,
     getEditedRows,
   };
