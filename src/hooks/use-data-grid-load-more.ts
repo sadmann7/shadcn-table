@@ -22,17 +22,20 @@ export function useDataGridLoadMore<TData extends RowData>({
   loadedRowCount,
   isLastScreen,
 }: UseDataGridLoadMoreOptions<TData>) {
-  const { loadMoreRows, rowsKey, status } = table.options;
+  const { loadMoreRows, rowsKey, isAwaitingRows, status } = table.options;
+  const isReplacingRows = isAwaitingRows && status === "refreshing";
   const firstRowId = table.getCoreRowModel().rows[0]?.id;
   const [load, setLoad] = React.useState({
     rowsKey,
     firstRowId,
+    loadedRowCount,
     status: "idle",
     emptyPageCount: 0,
   });
   const isStale =
     load.rowsKey !== rowsKey ||
-    (load.status === "failed" && load.firstRowId !== firstRowId);
+    (load.status === "failed" &&
+      (load.firstRowId !== firstRowId || load.loadedRowCount < loadedRowCount));
   const loadStatus = isStale ? "idle" : load.status;
   const pendingKeysRef = React.useRef(new Set<string | undefined>());
   const isMountedRef = React.useRef(false);
@@ -42,11 +45,16 @@ export function useDataGridLoadMore<TData extends RowData>({
       isMountedRef.current = false;
     };
   }, []);
-  const latestRef = useValueAsRef({ rowsKey, firstRowId, loadedRowCount });
+  const latestRef = useValueAsRef({
+    rowsKey,
+    firstRowId,
+    loadedRowCount,
+    isReplacingRows,
+  });
 
   async function requestPage(emptyPageCount: number) {
     if (!loadMoreRows) return;
-    const request = { rowsKey, firstRowId, emptyPageCount };
+    const request = { rowsKey, firstRowId, loadedRowCount, emptyPageCount };
     const pendingKeys = pendingKeysRef.current;
     setLoad({ ...request, status: "loading" });
     if (pendingKeys.has(rowsKey)) return;
@@ -65,16 +73,25 @@ export function useDataGridLoadMore<TData extends RowData>({
     if (latest.rowsKey !== rowsKey) return;
 
     const isEmpty = latest.loadedRowCount === loadedRowCount;
+    request.loadedRowCount = latest.loadedRowCount;
     request.emptyPageCount = isEmpty ? emptyPageCount + 1 : 0;
     isFailed ||= request.emptyPageCount >= MAX_EMPTY_PAGE_COUNT;
     setLoad({ ...request, status: isFailed ? "failed" : "idle" });
-    if (isFailed && isMountedRef.current && latest.firstRowId === firstRowId) {
+    if (
+      isFailed &&
+      isMountedRef.current &&
+      !latest.isReplacingRows &&
+      latest.firstRowId === firstRowId
+    ) {
       announce(LOAD_FAILED_TEXT, { assertiveness: "assertive" });
     }
   }
 
   const requestNextPageRef = useValueAsRef(() => {
-    const isSameRows = !isStale && load.firstRowId === firstRowId;
+    const isSameRows =
+      !isStale &&
+      load.firstRowId === firstRowId &&
+      load.loadedRowCount === loadedRowCount;
     void requestPage(isSameRows ? load.emptyPageCount : 0);
   });
   const keyToLoad =
@@ -86,7 +103,7 @@ export function useDataGridLoadMore<TData extends RowData>({
   }, [keyToLoad, requestNextPageRef]);
 
   return {
-    isFailed: loadStatus === "failed",
+    isFailed: loadStatus === "failed" && !isReplacingRows,
     onRetry: () => void requestPage(0),
   };
 }

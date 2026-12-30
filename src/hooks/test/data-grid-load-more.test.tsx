@@ -274,6 +274,63 @@ describe.each([
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
     });
 
+    it("keeps loading when rows render long after the promise settles", async () => {
+      const grid = renderGrid();
+      for (let page = 1; page <= 12; page++) {
+        await grid.scrollToRow(page * PAGE_SIZE - 5);
+        grid.setProps({ isFetching: true });
+        await grid.resolve(page - 1);
+        grid.setProps({
+          isFetching: false,
+          data: getTricks(0, (page + 1) * PAGE_SIZE),
+        });
+      }
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("forgets ten empty pages once rows arrive", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      for (let index = 0; index < 10; index++) await grid.resolve(index);
+      expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
+
+      grid.setProps({ data: getTricks(0, 200) });
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("holds back a page that fails while a new sort loads", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ isFetching: true });
+      await grid.reject(0);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+      expect(document.body.textContent).not.toContain("Couldn't load");
+
+      act(() => grid.table.setSorting([]));
+      grid.setProps({ isFetching: false });
+      expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
+    });
+
+    it("still counts unloaded rows while a new sort loads", async () => {
+      const grid = renderGrid();
+      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
+      grid.setProps({ isFetching: true, hasMoreRows: false });
+      expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe(
+        String(ROW_COUNT + 2),
+      );
+      expect(getLoadMoreRow()).not.toBeNull();
+
+      grid.focus("99");
+      vi.spyOn(navigator.clipboard, "readText").mockResolvedValue("A\nB\nC");
+      await act(() => grid.table.pasteCells());
+      expect(grid.table.atoms.pasteDialog.get().open).toBe(false);
+
+      grid.setProps({ isFetching: false, data: getTricks(500, 5) });
+      expect(getLoadMoreRow()).toBeNull();
+      expect(grid.loadMoreRows).not.toHaveBeenCalled();
+    });
+
     it("starts over for rows of a new sort that need no wait", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);

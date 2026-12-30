@@ -124,7 +124,7 @@ function DataGridSelectHeader<TData extends RowData>({
 function getIsEveryRowSelected<TData extends RowData>(
   table: DataGridSelectHeaderProps<TData>["table"],
 ) {
-  return !table.options.loadMoreRows && table.getIsAllPageRowsSelected();
+  return !table.options.hasMoreRows && table.getIsAllPageRowsSelected();
 }
 
 function selectSelectAllState(state: TableState<DataGridFeatures>) {

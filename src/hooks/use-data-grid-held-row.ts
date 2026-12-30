@@ -201,7 +201,7 @@ export function useDataGridHeldRow<TData extends RowData>({
 
   return {
     rows: isEnabled ? shown.rows : data,
-    rowsKey: shown.rowsKey,
+    rowsKey: isEnabled ? shown.rowsKey : rowsKey,
     onEditorClose,
     onRowLeave,
     getEditedRows,

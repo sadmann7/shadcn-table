@@ -169,6 +169,8 @@ interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
   rowsKey?: string;
+  isAwaitingRows?: boolean;
+  hasMoreRows?: boolean;
   error?: unknown;
   onRetry?: () => void;
   rowCount?: number;
@@ -2319,7 +2321,7 @@ async function pasteCells(
     let addedRowCount = 0;
     let addedRowsEntry: HistoryEntry | null = null;
     const rowsNeeded = target.values.length - rowIds.length;
-    const skippedRowCount = table.options.loadMoreRows ? rowsNeeded : 0;
+    const skippedRowCount = table.options.hasMoreRows ? rowsNeeded : 0;
 
     if (rowsNeeded > 0 && createRow && skippedRowCount === 0) {
       if (!expandRows && !pasteDialog.clipboardText) {

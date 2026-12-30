@@ -232,11 +232,9 @@ function DataGridViewport<TData extends RowData>({
   const isColumnVirtualizationEnabled =
     !stretchColumns && headerGroups.length === 1;
   const canEditCells = table.getCanEditCells();
-  const { status, loadMoreRows, rowCount } = table.options;
+  const { status, hasMoreRows, rowCount } = table.options;
   const loadMoreRowSize =
-    loadMoreRows && (status === "idle" || status === "refreshing")
-      ? rowSize
-      : 0;
+    hasMoreRows && (status === "idle" || status === "refreshing") ? rowSize : 0;
   const skeletonRowCount =
     status === "loading" && rows.length === 0
       ? Math.floor((height - insets.start - insets.end) / rowSize)
@@ -561,7 +559,7 @@ function DataGridViewport<TData extends RowData>({
       !!rowVirtualizer.scrollRect?.height &&
       endIndex * 2 - startIndex >= rows.length - 1,
   });
-  const totalRowCount = loadMoreRows
+  const totalRowCount = hasMoreRows
     ? Math.max(rowCount ?? rows.length + 1, rows.length)
     : rows.length;
   const focusedRowId = table.getFocusedCell()?.row.id;
@@ -620,7 +618,7 @@ function DataGridViewport<TData extends RowData>({
       aria-labelledby={ariaLabelledBy || undefined}
       aria-describedby={ariaDescribedBy}
       aria-rowcount={
-        loadMoreRows && rowCount === undefined
+        hasMoreRows && rowCount === undefined
           ? -1
           : totalRowCount + headerRowCount + (hasFooter ? 1 : 0)
       }

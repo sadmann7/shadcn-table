@@ -27,7 +27,7 @@ export function DataGridSearch<TData extends RowData>({
         matchIndex: state.searchMatchIndex,
         matchCount: table.getSearchMatches().length,
         rowCount: table.getRowModel().rows.length,
-        hasMoreRows: !!table.options.loadMoreRows,
+        hasMoreRows: !!table.options.hasMoreRows,
         status: table.options.status,
       })}
     >

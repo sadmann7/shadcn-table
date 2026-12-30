@@ -116,7 +116,13 @@ interface UseDataGridProps<
   TConfig extends AnyDataTableConfig = AnyDataTableConfig<TData>,
 > extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features" | "data" | "status" | "rowsKey" | "manualSearch"
+  | "features"
+  | "data"
+  | "status"
+  | "rowsKey"
+  | "isAwaitingRows"
+  | "hasMoreRows"
+  | "manualSearch"
 > {
   data: readonly TData[] | undefined;
   queryState?: DataTableQueryState<TConfig> & {
@@ -159,15 +165,6 @@ function useDataGrid<
     initialState: gridProps.initialState,
   });
   const { columns } = query;
-  const props = {
-    ...gridProps,
-    ...query.options,
-    status: getDataTableStatus({
-      hasData: dataProp !== undefined,
-      isFetching: query.isRequesting || query.isAwaitingSend,
-      hasError,
-    }),
-  };
   const [pendingEdit, setPendingEdit] = React.useState<{
     from: readonly TData[] | undefined;
     to: TData[];
@@ -194,6 +191,24 @@ function useDataGrid<
     },
   });
   const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
+  const isAwaitingRows = query.rowsKey !== rowsKey;
+  const [hadMoreRows, setHadMoreRows] = React.useState(
+    !!gridProps.loadMoreRows,
+  );
+  const hasMoreRows = isAwaitingRows ? hadMoreRows : !!gridProps.loadMoreRows;
+  if (hasMoreRows !== hadMoreRows) setHadMoreRows(hasMoreRows);
+  const props = {
+    ...gridProps,
+    ...query.options,
+    rowsKey,
+    isAwaitingRows,
+    hasMoreRows,
+    status: getDataTableStatus({
+      hasData: dataProp !== undefined,
+      isFetching: query.isRequesting || query.isAwaitingSend,
+      hasError,
+    }),
+  };
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
   const data =
@@ -872,7 +887,6 @@ function useDataGrid<
   >(() => {
     return {
       ...stableProps,
-      rowsKey,
       onCellScroll: (cell) =>
         revealCell(cell, { shouldFocus: false, shouldScroll: true }),
       onCellFocus: (cell) => focusCellElement(cell),
@@ -910,7 +924,6 @@ function useDataGrid<
     };
   }, [
     stableProps,
-    rowsKey,
     propsRef,
     messagesRef,
     revealCell,
@@ -946,7 +959,7 @@ function useDataGrid<
       rows,
       viewKey,
       rowsKey,
-      hasMoreRows: !!propsRef.current.loadMoreRows,
+      hasMoreRows,
       firstColumnId,
       lastColumnId,
     };
@@ -1534,7 +1547,7 @@ function useDataGrid<
       if (isCtrlPressed && !shiftKey && key === "a") {
         event.preventDefault();
         currentTable.selectAllDataCells();
-        if (propsRef.current.loadMoreRows) {
+        if (propsRef.current.hasMoreRows) {
           const message = messagesRef.current.loadedRowsSelected(
             currentTable.getRowModel().rows.length,
             propsRef.current.rowCount,
@@ -2208,7 +2221,7 @@ function useDataGrid<
           ? -1
           : getRowDisplayIndex(currentTable, changedRowId);
       const isAllSelected = currentTable.getIsAllRowsSelected();
-      const hasMoreRows = !!propsRef.current.loadMoreRows;
+      const { hasMoreRows } = propsRef.current;
       const message = getRowSelectionMessage(messagesRef.current, {
         selectedCount,
         isAllSelected,

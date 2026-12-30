@@ -183,6 +183,8 @@ function onDataChange(rows: Task[], { changes }: DataChangeDetails<Task>) {
 }
 \`\`\`
 
+An edited row stays on top of the server's row until the page reloads. Later changes to it on the server don't show, and a save that fails isn't undone.
+
 ### With a server action
 
 The page renders the first rows for the query in the URL, and the action returns the ones after them. Pass \`{ shallow: false }\` so a new query renders the page again:
