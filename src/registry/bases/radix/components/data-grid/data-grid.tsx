@@ -43,6 +43,10 @@ import {
   DataGridRowContext,
 } from "@/registry/bases/radix/components/data-grid/data-grid-row";
 import { DataGridSearch } from "@/registry/bases/radix/components/data-grid/data-grid-search";
+import {
+  DataGridErrorNotice,
+  DataGridSkeletonRows,
+} from "@/registry/bases/radix/components/data-grid/data-grid-status";
 import { IconPlaceholder } from "@/registry/icons/icon-placeholder";
 
 const VIEWPORT_OFFSET = 1;
@@ -96,7 +100,14 @@ export function DataGrid<TData extends RowData>({
       {...props}
       className={cn("relative flex w-full flex-col", className)}
     >
-      {table.options.enableSearch && <DataGridSearch table={table} />}
+      <DataGridErrorNotice table={table} dataGridRef={dataGridRef} />
+      {table.options.enableSearch && (
+        <div
+          className={table.options.status === "error" ? "relative" : "contents"}
+        >
+          <DataGridSearch table={table} />
+        </div>
+      )}
       <DataGridContextMenu
         table={table}
         dataGridRef={dataGridRef}
@@ -219,6 +230,11 @@ function DataGridViewport<TData extends RowData>({
   const isColumnVirtualizationEnabled =
     !stretchColumns && headerGroups.length === 1;
   const canEditCells = table.getCanEditCells();
+  const status = table.options.status;
+  const skeletonRowCount =
+    status === "loading" && rows.length === 0
+      ? Math.floor((height - insets.start - insets.end) / rowSize)
+      : 0;
   const hasFooter = !readOnly && !!onRowAddProp;
   const insetsKey =
     rows.length * rowSize > height
@@ -609,15 +625,25 @@ function DataGridViewport<TData extends RowData>({
         {...dataGridBodyProps}
         className={cn(
           "relative grid",
+          status === "refreshing" &&
+            "opacity-60 transition-opacity delay-200 starting:opacity-100",
+          status === "error" && "opacity-60",
           isEditorBehindPinned &&
             "[&_[data-pinned]]:shadow-[0_1px_var(--border),0_1px_var(--background)]",
         )}
         style={{
           ...dataGridBodyProps.style,
           ...(isEditorBehindPinned && { contain: "none" }),
-          height: `${rowVirtualizer.getTotalSize()}px`,
+          height: `${rowVirtualizer.getTotalSize() + skeletonRowCount * rowSize}px`,
         }}
       >
+        {skeletonRowCount > 0 && (
+          <DataGridSkeletonRows
+            table={table}
+            rowCount={skeletonRowCount}
+            rowSize={rowSize}
+          />
+        )}
         <div
           data-slot="data-grid-rows"
           data-pinned={isRowsPinned ? "" : undefined}

@@ -121,7 +121,10 @@ function DataGridFilterMenuContent<TData extends RowData>({
       if (!column.getCanFilter()) continue;
 
       const label = getColumnLabel(column);
-      const variant = column.columnDef.meta?.variant ?? "text";
+      const variant =
+        table.options.filterVariants?.[column.id] ??
+        column.columnDef.meta?.variant ??
+        "text";
 
       labels.set(column.id, label);
       variants.set(column.id, variant);

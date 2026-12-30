@@ -53,6 +53,16 @@ export function matchesFilter(
         ? !getLowercaseText(cellValue).includes(value.toLowerCase())
         : true;
 
+    case "startsWith":
+      return typeof value === "string"
+        ? getLowercaseText(cellValue).startsWith(value.toLowerCase())
+        : true;
+
+    case "endsWith":
+      return typeof value === "string"
+        ? getLowercaseText(cellValue).endsWith(value.toLowerCase())
+        : true;
+
     case "eq":
       if (variant === "boolean") return getBooleanString(cellValue) === value;
       if (isDate) return getIsSameDay(cellValue, value);

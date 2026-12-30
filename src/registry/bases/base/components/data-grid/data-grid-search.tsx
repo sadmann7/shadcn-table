@@ -5,6 +5,7 @@ import type { ReactTable, RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { DataGridStatus } from "@/lib/data-grid-types";
 
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { Button } from "@/registry/bases/base/ui/button";
@@ -25,6 +26,10 @@ export function DataGridSearch<TData extends RowData>({
         searchQuery: state.searchQuery,
         matchIndex: state.searchMatchIndex,
         matchCount: table.getSearchMatches().length,
+        rowCount: table.options.manualSearch
+          ? table.getRowModel().rows.length
+          : 0,
+        status: table.options.status,
       })}
     >
       {(searchState) => (
@@ -41,6 +46,8 @@ interface DataGridSearchContentProps<
   searchQuery: string;
   matchIndex: number;
   matchCount: number;
+  rowCount: number;
+  status: DataGridStatus | undefined;
 }
 
 const DataGridSearchContent = React.memo(
@@ -52,7 +59,12 @@ const DataGridSearchContent = React.memo(
     if (!next.searchOpen) return true;
 
     return (
-      prev.matchIndex === next.matchIndex && prev.matchCount === next.matchCount
+      prev.matchIndex === next.matchIndex &&
+      prev.matchCount === next.matchCount &&
+      prev.rowCount === next.rowCount &&
+      prev.status === next.status &&
+      (!next.table.options.manualSearch ||
+        prev.searchQuery === next.searchQuery)
     );
   },
 ) as typeof DataGridSearchContentImpl;
@@ -63,18 +75,32 @@ function DataGridSearchContentImpl<TData extends RowData>({
   searchQuery,
   matchIndex,
   matchCount,
+  rowCount,
+  status,
 }: DataGridSearchContentProps<TData>) {
+  const manualSearch = table.options.manualSearch;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
+  const isOpenedByQueryRef = React.useRef(false);
   const [hasQuery, setHasQuery] = React.useState(searchQuery.length > 0);
+  const [isTyping, setIsTyping] = React.useState(false);
   const [prevSearchOpen, setPrevSearchOpen] = React.useState(searchOpen);
   if (searchOpen !== prevSearchOpen) {
     setPrevSearchOpen(searchOpen);
-    if (!searchOpen) setHasQuery(false);
+    if (!searchOpen) {
+      setHasQuery(false);
+      setIsTyping(false);
+    }
   }
+
+  const debouncedSearch = useDebouncedCallback((query: string) => {
+    setIsTyping(false);
+    table.setSearchQuery(query);
+  }, 150);
 
   React.useEffect(() => {
     if (searchOpen) {
+      if (isOpenedByQueryRef.current) return;
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
@@ -82,7 +108,9 @@ function DataGridSearchContentImpl<TData extends RowData>({
     }
 
     isComposingRef.current = false;
-  }, [searchOpen]);
+    if (!table.getSearchOpen()) isOpenedByQueryRef.current = false;
+    if (manualSearch) debouncedSearch.cancel();
+  }, [searchOpen, manualSearch, debouncedSearch, table]);
 
   React.useEffect(() => {
     if (!searchOpen) return;
@@ -99,12 +127,21 @@ function DataGridSearchContentImpl<TData extends RowData>({
     return () => document.removeEventListener("keydown", onEscape);
   }, [searchOpen, table]);
 
-  const debouncedSearch = useDebouncedCallback((query: string) => {
-    table.setSearchQuery(query);
-  }, 150);
+  React.useEffect(() => {
+    if (!manualSearch) return;
+    if (searchQuery && !table.getSearchOpen()) {
+      isOpenedByQueryRef.current = true;
+      table.openSearch();
+    }
+    const input = inputRef.current;
+    if (!input || isTyping || isComposingRef.current) return;
+    if (input.value !== searchQuery) input.value = searchQuery;
+    setHasQuery(searchQuery.length > 0);
+  }, [manualSearch, searchQuery, isTyping, table]);
 
   function onQueryChange(query: string) {
     setHasQuery(query.length > 0);
+    setIsTyping(true);
     debouncedSearch(query);
   }
 
@@ -228,8 +265,14 @@ function DataGridSearchContentImpl<TData extends RowData>({
         role="status"
         className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
       >
-        {matchCount > 0 ? (
+        {hasQuery && manualSearch && (isTyping || status === "refreshing") ? (
+          <span>Searching…</span>
+        ) : hasQuery && manualSearch && status === "error" ? (
+          <span>Couldn't search</span>
+        ) : matchCount > 0 ? (
           <span>{`${matchIndex + 1} of ${matchCount}`}</span>
+        ) : hasQuery && rowCount > 0 ? (
+          <span>{`${rowCount.toLocaleString()} ${rowCount === 1 ? "row" : "rows"} found`}</span>
         ) : hasQuery ? (
           <span>No results</span>
         ) : (

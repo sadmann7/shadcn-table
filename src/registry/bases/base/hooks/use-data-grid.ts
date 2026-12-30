@@ -33,8 +33,15 @@ import type {
   NavigationDirection,
   UndoRedoSkip,
 } from "@/lib/data-grid-types";
+import type {
+  AnyDataTableConfig,
+  DataTableConfigRow,
+  DataTableQueryState,
+} from "@/lib/data-table-config";
 
 import { useDataGridColumnDrag } from "@/hooks/use-data-grid-column-drag";
+import { useDataGridHeldRow } from "@/hooks/use-data-grid-held-row";
+import { useDataGridQuery } from "@/hooks/use-data-grid-query";
 import {
   announce,
   type DataGridMessages,
@@ -73,6 +80,7 @@ import {
   setLastUsedGrid,
   stringifyUnknown,
 } from "@/lib/data-grid-utils";
+import { getDataTableStatus } from "@/lib/data-table-utils";
 import { useDirection } from "@/registry/bases/base/ui/direction";
 
 const OVERSCAN = 6;
@@ -103,10 +111,25 @@ interface EditSession {
   newValue?: unknown;
 }
 
+type QueryStateKey = "sorting" | "columnFilters";
+
+type QueryOptionKey =
+  | "getRowId"
+  | "state"
+  | "initialState"
+  | "manualSorting"
+  | "manualFiltering"
+  | "onSortingChange"
+  | "onColumnFiltersChange";
+
 interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features"
+  "features" | "data" | "status" | "manualSearch" | "filterVariants"
 > {
+  data: readonly TData[] | undefined;
+  queryState?: undefined;
+  isPlaceholderData?: boolean;
+  isFetching?: boolean;
   overscan?: number;
   autoFocus?: boolean | Partial<CellPosition>;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
@@ -114,23 +137,93 @@ interface UseDataGridProps<TData extends RowData> extends Omit<
   messages?: Partial<DataGridMessages>;
 }
 
-function useDataGrid<TData extends RowData>({
+interface UseDataGridQueryProps<
+  TData extends RowData,
+  TConfig extends AnyDataTableConfig,
+> extends Omit<UseDataGridProps<TData>, "queryState" | QueryOptionKey> {
+  queryState: DataTableQueryState<TConfig> & {
+    config: DataTableConfigRow<NoInfer<TData>>;
+  };
+  getRowId: NonNullable<TableOptions<DataGridFeatures, TData>["getRowId"]>;
+  state?: Omit<Partial<TableState<DataGridFeatures>>, QueryStateKey>;
+  initialState?: Omit<Partial<TableState<DataGridFeatures>>, QueryStateKey>;
+  manualSorting?: never;
+  manualFiltering?: never;
+  onSortingChange?: never;
+  onColumnFiltersChange?: never;
+}
+
+function useDataGrid<
+  TData extends RowData,
+  TConfig extends AnyDataTableConfig = AnyDataTableConfig<TData>,
+>({
   data: dataProp,
-  columns,
+  columns: columnsProp,
+  queryState,
+  isPlaceholderData = queryState?.isPending ?? false,
+  isFetching: isFetchingProp,
   overscan = OVERSCAN,
   dir: dirProp,
   onEscapeKeyDown,
   onFocusedCellChange,
   messages,
-  ...props
-}: UseDataGridProps<TData>) {
+  ...gridProps
+}: UseDataGridProps<TData> | UseDataGridQueryProps<TData, TConfig>) {
+  const hasError = gridProps.error !== undefined && gridProps.error !== null;
+  const isFetching =
+    isFetchingProp ??
+    (queryState?.isPending || (isPlaceholderData && !hasError));
+  if (queryState && !gridProps.getRowId) {
+    throw new Error("useDataGrid needs getRowId when you pass queryState.");
+  }
+  const query = useDataGridQuery({
+    queryState,
+    columns: columnsProp,
+    isFetching,
+    enableSearch: gridProps.enableSearch,
+    batchUpdateDelay: gridProps.batchUpdateDelay,
+    state: gridProps.state,
+    initialState: gridProps.initialState,
+  });
+  const { columns } = query;
+  const props = {
+    ...gridProps,
+    ...query.options,
+    status: getDataTableStatus({
+      hasData: dataProp !== undefined,
+      isFetching: query.isRequesting || query.isAwaitingSend,
+      hasError,
+    }),
+  };
   const [pendingEdit, setPendingEdit] = React.useState<{
-    from: readonly TData[];
+    from: readonly TData[] | undefined;
     to: TData[];
   } | null>(null);
+  const {
+    rows: shownData,
+    rowsKey,
+    ...heldRowHandlers
+  } = useDataGridHeldRow({
+    isEnabled: queryState !== undefined,
+    data: dataProp,
+    rowsKey: query.rowsKey,
+    isPlaceholderData,
+    hasError,
+    getRowId: gridProps.getRowId,
+  });
+  const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
+  const isServerRef = useValueAsRef(queryState !== undefined);
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
+  const [wasFetching, setWasFetching] = React.useState(isFetching);
+  if (queryState && wasFetching !== isFetching) {
+    setWasFetching(isFetching);
+    if (!isFetching && !hasError) setPendingEdit(null);
+  }
   const dataPropRef = useValueAsRef(dataProp);
-  const data = pendingEdit?.from === dataProp ? pendingEdit.to : dataProp;
+  const data =
+    pendingEdit && pendingEdit.from === dataProp
+      ? pendingEdit.to
+      : (shownData ?? EMPTY_ARRAY);
   const contextDir = useDirection();
   const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
@@ -161,12 +254,14 @@ function useDataGrid<TData extends RowData>({
   const gridViewRef = React.useRef<{
     rows: { id: string }[];
     viewKey: string;
+    rowsKey: string;
     firstColumnId: string | undefined;
     lastColumnId: string | undefined;
   } | null>(null);
   const derivedRangesRef = React.useRef<CellSelectionState | null>(null);
   const resetRangesRef = React.useRef<CellSelectionState | null>(null);
   const shownRowsRef = React.useRef<{ id: string }[]>([]);
+  const deletedRowIdsRef = React.useRef<string[]>([]);
   const hasFocusRef = React.useRef(false);
   const isUndoRedoSkipShownRef = React.useRef(false);
   const editSessionRef = React.useRef<EditSession | null>(null);
@@ -180,10 +275,17 @@ function useDataGrid<TData extends RowData>({
 
   const onDataChange = React.useCallback(
     (nextData: TData[], details: DataChangeDetails<TData>) => {
-      setPendingEdit({ from: dataPropRef.current, to: nextData });
-      propsRef.current.onDataChange?.(nextData, details);
+      const editedRows = heldRowHandlersRef.current.getEditedRows(nextData);
+      setPendingEdit({ from: dataPropRef.current, to: editedRows });
+      propsRef.current.onDataChange?.(editedRows, details);
+      heldRowHandlersRef.current.updateHeldRow(editedRows);
 
-      const { reason, changes } = details;
+      const { reason, changes, removedRows } = details;
+      if (removedRows.length > 0) {
+        deletedRowIdsRef.current = removedRows.map(
+          (row, index) => propsRef.current.getRowId?.(row, index) ?? "",
+        );
+      }
       const firstChange = changes[0];
       const lastChange = changes.at(-1);
       const getChangedColumnLabel = () => {
@@ -247,7 +349,7 @@ function useDataGrid<TData extends RowData>({
         ),
       );
     },
-    [dataPropRef, propsRef, messagesRef],
+    [dataPropRef, propsRef, messagesRef, heldRowHandlersRef],
   );
 
   const getRowIdAtDisplayIndex = React.useCallback(
@@ -852,20 +954,32 @@ function useDataGrid<TData extends RowData>({
     const previousRows = shownRowsRef.current;
     if (rows.length > 0) shownRowsRef.current = rows;
     const previousView = gridViewRef.current;
-    gridViewRef.current = { rows, viewKey, firstColumnId, lastColumnId };
+    gridViewRef.current = {
+      rows,
+      viewKey,
+      rowsKey,
+      firstColumnId,
+      lastColumnId,
+    };
     if (!previousView) return;
+    const isNewQuery = previousView.rowsKey !== rowsKey;
 
     let cellSelection = currentTable.atoms.cellSelection.get();
     let derivedRanges = derivedRangesRef.current;
     const isEdgeColumnChanged =
       previousView.firstColumnId !== firstColumnId ||
       previousView.lastColumnId !== lastColumnId;
-    const isFromCheckedRows =
+    let isFromCheckedRows =
       currentTable.getHasRowSelection() &&
       getIsBuiltFromCheckedRows(cellSelection, derivedRanges);
     const isStretched = isFromCheckedRows
       ? !getIsSameRowOrder(previousView.rows, rows) || isEdgeColumnChanged
-      : previousView.viewKey !== viewKey &&
+      : (isNewQuery ||
+          previousView.viewKey !== viewKey ||
+          (queryState &&
+            previousView.rows.some(
+              ({ id }, index) => id !== rows[index]?.id,
+            ))) &&
         currentTable.getHasCellRangeSelection();
 
     if (previousRows !== rows) {
@@ -888,13 +1002,27 @@ function useDataGrid<TData extends RowData>({
         cellSelection.some((range) => remainingRanges.get(range) !== range)
       ) {
         const activeRange = cellSelection.at(-1);
-        let ranges = cellSelection.map(
-          (range) => remainingRanges.get(range) ?? range,
-        );
+        // Moving to another row here would send the next key to it.
+        const isActiveRowLost =
+          queryState &&
+          activeRange &&
+          !rowsById[activeRange.anchorRowId] &&
+          !deletedRowIdsRef.current.includes(activeRange.anchorRowId);
+        let ranges = isActiveRowLost
+          ? []
+          : cellSelection.map((range) => remainingRanges.get(range) ?? range);
+        if (isActiveRowLost) {
+          isFromCheckedRows = false;
+          derivedRanges = null;
+        }
         resetRangesRef.current = ranges;
         currentTable.setCellSelection(ranges);
 
-        if (activeRange && !remainingRanges.get(activeRange)) {
+        if (
+          activeRange &&
+          !isActiveRowLost &&
+          !remainingRanges.get(activeRange)
+        ) {
           const { anchorRowId, anchorColumnId } = activeRange;
           const index = previousRows.findIndex(({ id }) => id === anchorRowId);
           const selectedCell = isFromCheckedRows
@@ -932,6 +1060,8 @@ function useDataGrid<TData extends RowData>({
         }
       }
 
+      deletedRowIdsRef.current = [];
+
       const editingCell = currentTable.getEditingCell();
       if (editingCell && !rowsById[editingCell.rowId]) {
         currentTable.discardEditingDraft();
@@ -949,6 +1079,16 @@ function useDataGrid<TData extends RowData>({
         const focusedCell = getFocusedCellPosition(cellSelection);
         if (focusedCell) focusCellElement(focusedCell, false);
         else container?.focus({ preventScroll: true });
+      }
+    }
+
+    if (isNewQuery && !currentTable.getEditingCell()) {
+      dataGridRef.current?.scrollTo({ top: 0 });
+      if (
+        currentTable.options.manualSearch &&
+        currentTable.getSearchMatchIndex() === -1
+      ) {
+        currentTable.goToNextSearchMatch();
       }
     }
 
@@ -1628,6 +1768,17 @@ function useDataGrid<TData extends RowData>({
           event.stopPropagation();
 
           const nextSearchOpen = !currentTable.getSearchOpen();
+          if (
+            !nextSearchOpen &&
+            !isInSearchInput &&
+            currentTable.options.manualSearch
+          ) {
+            dataGridElement
+              .closest('[data-slot="data-grid-wrapper"]')
+              ?.querySelector<HTMLInputElement>('[role="search"] input')
+              ?.focus();
+            return;
+          }
           if (nextSearchOpen) currentTable.openSearch();
           else currentTable.closeSearch();
 
@@ -1924,6 +2075,13 @@ function useDataGrid<TData extends RowData>({
         editingCell?.rowId === prevEditingCell?.rowId &&
         editingCell?.columnId === prevEditingCell?.columnId;
       prevEditingCell = editingCell;
+      if (isServerRef.current && !isSameCell) {
+        if (wasEditing) table.commitCellUpdates();
+        const row = editingCell && table.getRow(editingCell.rowId);
+        heldRowHandlersRef.current.holdRow(
+          row && { rowId: row.id, index: row.index, original: row.original },
+        );
+      }
       if (editingCell && !isSameCell) {
         revealCell(editingCell, { shouldFocus: false, shouldScroll: true });
       }
@@ -1954,7 +2112,14 @@ function useDataGrid<TData extends RowData>({
       editingSubscription.unsubscribe();
       searchOpenSubscription.unsubscribe();
     };
-  }, [table, revealCell, focusCellElement, onFocusedCellChangeRef]);
+  }, [
+    table,
+    revealCell,
+    focusCellElement,
+    onFocusedCellChangeRef,
+    heldRowHandlersRef,
+    isServerRef,
+  ]);
 
   const { pasteDialog: pasteDialogAtom, cellSelection: cellSelectionAtom } =
     table.atoms;
@@ -2645,4 +2810,4 @@ function toastSilently(message: string) {
   toast.success(React.createElement("span", { "aria-hidden": true }, message));
 }
 
-export { useDataGrid, type UseDataGridProps };
+export { useDataGrid, type UseDataGridProps, type UseDataGridQueryProps };

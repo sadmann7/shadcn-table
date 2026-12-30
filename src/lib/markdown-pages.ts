@@ -21,7 +21,7 @@ export const DATA_GRID_DOCS_URL = `${DOCS_URL}/data-grid`;
 export const WHEN_TO_USE = `## When to use which
 
 - **Data table**: read-mostly lists such as admin pages, task lists and search results. It keeps pagination, sorting and filters in the URL, so a server can query only the rows it needs, and it also runs on rows already on the client. Pick it when rows are viewed, filtered and acted on in bulk, not edited cell by cell.
-- **Data grid**: spreadsheet-like editing of rows held on the client. It virtualizes rows and columns, so it stays fast with hundreds of thousands of rows, and supports keyboard navigation, cell selection, copy and paste, undo and redo, and inline cell editors. Pick it when people edit values in place.`;
+- **Data grid**: spreadsheet-like editing. It works on rows held on the client, or sorts, filters and searches them on a server. It virtualizes rows and columns, so it stays fast with hundreds of thousands of rows, and supports keyboard navigation, cell selection, copy and paste, undo and redo, and inline cell editors. Pick it when people edit values in place.`;
 
 export const INSTALL = `## Install
 
@@ -75,6 +75,77 @@ ${LINKS}`,
     body: `${WHEN_TO_USE}
 
 ${INSTALL}
+
+## Sort, filter and search on a server
+
+Pass \`queryState\`, the same object the [data table](${SITE_URL}/data-table-query) takes, and load the rows for its \`query\`. With TanStack Query:
+
+\`\`\`tsx
+const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
+const tasks = useQuery({
+  queryKey: ["tasks", query],
+  queryFn: ({ signal }) => fetchTasks(query, { signal }),
+  placeholderData: keepPreviousData,
+});
+const dataGrid = useDataGrid({
+  queryState: { config: tasksTableConfig, query, onQueryChange: setQuery },
+  columns,
+  data: tasks.data,
+  isPlaceholderData: tasks.isPlaceholderData,
+  isFetching: tasks.isFetching,
+  error: tasks.error,
+  onRetry: () => void tasks.refetch(),
+  getRowId: (row) => row.id,
+});
+\`\`\`
+
+With plain \`fetch\`, keep each answer with the query it's for:
+
+\`\`\`tsx
+const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
+const [loaded, setLoaded] = React.useState<{ query: typeof query; rows: Task[] }>();
+const [error, setError] = React.useState<Error | null>(null);
+
+React.useEffect(() => {
+  const controller = new AbortController();
+  fetchTasks(query, { signal: controller.signal })
+    .then((rows) => setLoaded({ query, rows }))
+    .catch((error) => {
+      if (!controller.signal.aborted) setError(error);
+    });
+  return () => controller.abort();
+}, [query]);
+
+const dataGrid = useDataGrid({
+  queryState: {
+    config: tasksTableConfig,
+    query,
+    onQueryChange: (nextQuery) => {
+      setError(null);
+      setQuery(nextQuery);
+    },
+  },
+  columns,
+  data: loaded?.rows,
+  isPlaceholderData: loaded?.query !== query,
+  error,
+  getRowId: (row) => row.id,
+});
+\`\`\`
+
+To keep the query in the URL, pass \`useDataTableUrlState(tasksTableConfig)\` as \`queryState\`.
+
+- Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
+- \`isPlaceholderData\` says the rows answer an older query. The grid goes to the top once they don't. Without it, the grid goes to the top as soon as someone sorts, filters or searches, while the old rows still show.
+- \`isFetching\` dims the rows during any load, including a refresh. Without it they dim only while \`isPlaceholderData\` is true. It also tells the grid when a refetch ends, so a cell whose save failed shows the server's value again.
+- \`query\` also has the data table's \`page\` and \`perPage\`. The grid doesn't use them, so ignore them on the server, or it returns ten rows.
+- If you build \`data\` from the response, wrap it in \`useMemo\`. A new array on every render works, but makes a large grid slower.
+- \`queryState\` requires \`getRowId\`. An open editor stays open whatever rows arrive. If the focused row leaves the results, no cell has focus until someone picks one, so the next key can't edit another row.
+- \`queryState\` changes \`batchUpdateDelay\` from 500 to 0, so an edit reaches \`onDataChange\` before other rows can replace its row.
+- The config lists the columns people can sort, and those with a \`variant\` can be filtered as that type. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\`, \`onColumnFiltersChange\` and the like are type errors with it.
+- With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
+- Trim the search text on the server, not in \`onQueryChange\`. The search box shows the text in the query, so trimming it there removes a space while someone types.
+- The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.
 
 ${LINKS}`,
   },

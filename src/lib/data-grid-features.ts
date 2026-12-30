@@ -43,6 +43,7 @@ import type {
   DataChangeDetails,
   DataChangeReason,
   DataGridColumnMeta,
+  DataGridStatus,
   Direction,
   EditingCell,
   FileCellData,
@@ -165,6 +166,10 @@ interface TableState_DataGridData {
 
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
+  status?: DataGridStatus;
+  filterVariants?: Record<string, string>;
+  error?: unknown;
+  onRetry?: () => void;
   onDataChange?: (data: TData[], details: DataChangeDetails<TData>) => void;
   batchUpdateDelay?: number;
   createRow?: (
@@ -294,6 +299,7 @@ interface TableState_DataGridSearch {
 
 interface TableOptions_DataGridSearch {
   enableSearch?: boolean;
+  manualSearch?: boolean;
   onSearchOpenChange?: OnChangeFn<boolean>;
   onSearchQueryChange?: OnChangeFn<string>;
   onSearchMatchIndexChange?: OnChangeFn<number>;
@@ -2697,6 +2703,10 @@ const dataGridSearchFeature: TableFeature = {
 
     const setSearchQuery = (query: string) => {
       setStateSlice(instance, "searchQuery", query);
+      if (instance.options.manualSearch) {
+        setStateSlice(instance, "searchMatchIndex", -1);
+        return;
+      }
       const firstMatch = instance.getSearchMatches()[0];
       setStateSlice(instance, "searchMatchIndex", firstMatch ? 0 : -1);
       if (firstMatch) {

@@ -86,6 +86,10 @@
           "target": "src/hooks/use-data-table.ts"
         },
         {
+          "path": "src/hooks/use-pending-query.ts",
+          "type": "registry:hook"
+        },
+        {
           "path": "src/lib/column-label.ts",
           "type": "registry:lib"
         },
@@ -529,6 +533,11 @@
           "target": "src/components/data-grid/data-grid-search.tsx"
         },
         {
+          "path": "src/registry/bases/radix/components/data-grid/data-grid-status.tsx",
+          "type": "registry:component",
+          "target": "src/components/data-grid/data-grid-status.tsx"
+        },
+        {
           "path": "src/registry/bases/radix/ui/direction.tsx",
           "type": "registry:ui",
           "target": "src/components/ui/direction.tsx"
@@ -545,6 +554,18 @@
           "path": "src/registry/bases/radix/hooks/use-data-grid.ts",
           "type": "registry:hook",
           "target": "src/hooks/use-data-grid.ts"
+        },
+        {
+          "path": "src/hooks/use-data-grid-held-row.ts",
+          "type": "registry:hook"
+        },
+        {
+          "path": "src/hooks/use-data-grid-query.ts",
+          "type": "registry:hook"
+        },
+        {
+          "path": "src/hooks/use-pending-query.ts",
+          "type": "registry:hook"
         },
         {
           "path": "src/hooks/use-debounced-callback.ts",
@@ -572,6 +593,38 @@
         },
         {
           "path": "src/lib/data-grid-row-models.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-grid-query.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-config.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-features.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-filters.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-parsers.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-types.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/data-table-utils.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "src/lib/format.ts",
           "type": "registry:lib"
         },
         {

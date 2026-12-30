@@ -1,0 +1,88 @@
+"use client";
+
+import type { ReactTable, RowData } from "@tanstack/react-table";
+
+import * as React from "react";
+
+import type { DataGridFeatures } from "@/lib/data-grid-features";
+
+import { announce } from "@/lib/data-grid-announcer";
+import { getDataTableErrorMessage } from "@/lib/data-table-utils";
+import { Button } from "@/registry/bases/radix/ui/button";
+import { Skeleton } from "@/registry/bases/radix/ui/skeleton";
+
+interface DataGridErrorNoticeProps<TData extends RowData> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  dataGridRef: React.RefObject<HTMLDivElement | null>;
+}
+
+export function DataGridErrorNotice<TData extends RowData>({
+  table,
+  dataGridRef,
+}: DataGridErrorNoticeProps<TData>) {
+  const { error, onRetry, status } = table.options;
+  const hasError = error !== undefined && error !== null;
+  const message = hasError ? getDataTableErrorMessage(error) : "";
+
+  React.useEffect(() => {
+    if (status === "error") announce(message, { assertiveness: "assertive" });
+  }, [status, message]);
+
+  if (!hasError) return null;
+
+  function onRetryClick() {
+    onRetry?.();
+    dataGridRef.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div
+      data-slot="data-grid-error"
+      className="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-destructive/50 px-3 py-2 text-sm text-destructive"
+    >
+      <p>{message}</p>
+      {onRetry ? (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={status !== "error"}
+          onClick={onRetryClick}
+        >
+          Retry
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+interface DataGridSkeletonRowsProps<TData extends RowData> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  rowCount: number;
+  rowSize: number;
+}
+
+export function DataGridSkeletonRows<TData extends RowData>({
+  table,
+  rowCount,
+  rowSize,
+}: DataGridSkeletonRowsProps<TData>) {
+  return Array.from({ length: rowCount }, (_, index) => (
+    <div
+      key={index}
+      aria-hidden="true"
+      data-slot="data-grid-skeleton-row"
+      className="flex border-b"
+      style={{ height: rowSize }}
+    >
+      {table.getVisibleLeafColumns().map((column) => (
+        <div
+          key={column.id}
+          className="shrink-0 px-3 py-2"
+          style={{ width: column.getSize() }}
+        >
+          <Skeleton className="h-full w-full" />
+        </div>
+      ))}
+    </div>
+  ));
+}
