@@ -112,6 +112,7 @@ export function useDataGridQuery<
       manualSorting: true,
       manualFiltering: true,
       manualSearch,
+      filterVariants,
       // An edit has to be reported before other rows can replace its row.
       batchUpdateDelay: batchUpdateDelay ?? 0,
       onSortingChange: (updater: Updater<SortingState>) => {

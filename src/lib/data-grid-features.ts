@@ -167,6 +167,7 @@ interface TableState_DataGridData {
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
+  filterVariants?: Record<string, string>;
   error?: unknown;
   onRetry?: () => void;
   onDataChange?: (data: TData[], details: DataChangeDetails<TData>) => void;
