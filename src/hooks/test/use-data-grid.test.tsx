@@ -5664,9 +5664,7 @@ describe("useDataGrid", () => {
   });
 
   describe("navigation feature", () => {
-    function renderDataGrid(
-      props: Partial<Parameters<typeof useDataGrid<TestData>>[0]> = {},
-    ) {
+    function renderDataGrid(props: Partial<UseDataGridProps<TestData>> = {}) {
       return renderHook(
         () =>
           useDataGrid({

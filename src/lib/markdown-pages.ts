@@ -79,19 +79,20 @@ ${INSTALL}
 
 ## Sort, filter and search on a server
 
-Pass \`queryState\`, the same object the [data table](${SITE_URL}/data-table-query) takes, and load the rows for its \`query\`:
+Pass \`queryState\`, the same object the [data table](${SITE_URL}/data-table-query) takes, and load the rows for its \`query\`. With TanStack Query:
 
 \`\`\`tsx
-const queryState = useDataTableUrlState(tasksTableConfig);
+const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
 const tasks = useQuery({
-  queryKey: ["tasks", queryState.query],
-  queryFn: ({ signal }) => fetchTasks(queryState.query, { signal }),
+  queryKey: ["tasks", query],
+  queryFn: ({ signal }) => fetchTasks(query, { signal }),
   placeholderData: keepPreviousData,
 });
 const dataGrid = useDataGrid({
-  queryState,
+  queryState: { config: tasksTableConfig, query, onQueryChange: setQuery },
   columns,
   data: tasks.data,
+  isPlaceholderData: tasks.isPlaceholderData,
   isFetching: tasks.isFetching,
   error: tasks.error,
   onRetry: () => void tasks.refetch(),
@@ -99,11 +100,50 @@ const dataGrid = useDataGrid({
 });
 \`\`\`
 
+With plain \`fetch\`, keep each answer with the query it's for:
+
+\`\`\`tsx
+const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
+const [loaded, setLoaded] = React.useState<{ query: typeof query; rows: Task[] }>();
+const [error, setError] = React.useState<Error | null>(null);
+
+React.useEffect(() => {
+  const controller = new AbortController();
+  fetchTasks(query, { signal: controller.signal })
+    .then((rows) => setLoaded({ query, rows }))
+    .catch((error) => {
+      if (!controller.signal.aborted) setError(error);
+    });
+  return () => controller.abort();
+}, [query]);
+
+const dataGrid = useDataGrid({
+  queryState: {
+    config: tasksTableConfig,
+    query,
+    onQueryChange: (nextQuery) => {
+      setError(null);
+      setQuery(nextQuery);
+    },
+  },
+  columns,
+  data: loaded?.rows,
+  isPlaceholderData: loaded?.query !== query,
+  error,
+  getRowId: (row) => row.id,
+});
+\`\`\`
+
+To keep the query in the URL, pass \`useDataTableUrlState(tasksTableConfig)\` as \`queryState\`.
+
 - Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
-- Pass \`isFetching\` whenever rows are loading. Without it the grid can't always tell a new query's rows from other changes. After a sort, filter or search it may then scroll to the top late or not at all, or not go to the first match, and it never dims the old rows or says "Searching…".
+- \`isPlaceholderData\` says the rows answer an older query. The grid goes to the top once they don't. Without it, the grid goes to the top as soon as someone sorts, filters or searches, while the old rows still show.
+- \`isFetching\` dims the rows during any load, including a refresh. Without it they dim only while \`isPlaceholderData\` is true.
+- \`query\` also has the data table's \`page\` and \`perPage\`. The grid doesn't use them, so ignore them on the server, or it returns ten rows.
 - If you build \`data\` from the response, wrap it in \`useMemo\`. A new array on every render works, but makes a large grid slower.
-- \`queryState\` requires \`getRowId\`. It keeps an edited row in place until focus leaves it, and an open editor open whatever rows arrive.
-- The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
+- \`queryState\` requires \`getRowId\`. An open editor stays open whatever rows arrive. If the focused row leaves the results, no cell has focus until someone picks one, so the next key can't edit another row.
+- \`queryState\` changes \`batchUpdateDelay\` from 500 to 0, so an edit reaches \`onDataChange\` before other rows can replace its row.
+- The config lists the columns people can sort, and those with a \`variant\` can be filtered as that type. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\`, \`onColumnFiltersChange\` and the like are type errors with it.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
 - Trim the search text on the server, not in \`onQueryChange\`. The search box shows the text in the query, so trimming it there removes a space while someone types.
 - The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.

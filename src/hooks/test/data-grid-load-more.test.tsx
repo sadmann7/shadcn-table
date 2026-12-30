@@ -42,6 +42,7 @@ interface GridProps {
   hasMoreRows?: boolean;
   rowCount?: number;
   isFetching?: boolean;
+  isPlaceholderData?: boolean;
   isLocal?: boolean;
   buildData?: (data: Trick[]) => Trick[];
 }
@@ -138,6 +139,11 @@ describe.each([
         createRow,
         onClipboardNotice,
         setProps,
+        sort: (patch: Partial<GridProps>) =>
+          act(() => {
+            table.setSorting([{ id: "name", desc: true }]);
+            grid.setProps?.((props) => ({ ...props, ...patch }));
+          }),
         scrollToRow: async (index: number) => {
           const dataGrid = screen.getByRole("grid");
           await act(async () => {
@@ -301,21 +307,19 @@ describe.each([
     it("holds back a page that fails while a new sort loads", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
-      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
-      grid.setProps({ isFetching: true });
+      grid.sort({ isPlaceholderData: true });
       await grid.reject(0);
       await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
       expect(document.body.textContent).not.toContain("Couldn't load");
 
       act(() => grid.table.setSorting([]));
-      grid.setProps({ isFetching: false });
+      grid.setProps({ isPlaceholderData: false });
       expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
     });
 
     it("still counts unloaded rows while a new sort loads", async () => {
       const grid = renderGrid();
-      act(() => grid.table.setSorting([{ id: "name", desc: true }]));
-      grid.setProps({ isFetching: true, hasMoreRows: false });
+      grid.sort({ isPlaceholderData: true, hasMoreRows: false });
       expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe(
         String(ROW_COUNT + 2),
       );
@@ -326,7 +330,7 @@ describe.each([
       await act(() => grid.table.pasteCells());
       expect(grid.table.atoms.pasteDialog.get().open).toBe(false);
 
-      grid.setProps({ isFetching: false, data: getTricks(500, 5) });
+      grid.setProps({ isPlaceholderData: false, data: getTricks(500, 5) });
       expect(getLoadMoreRow()).toBeNull();
       expect(grid.loadMoreRows).not.toHaveBeenCalled();
     });

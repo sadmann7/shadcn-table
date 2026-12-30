@@ -168,6 +168,7 @@ interface TableState_DataGridData {
 interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
+  filterVariants?: Record<string, string>;
   rowsKey?: string;
   isAwaitingRows?: boolean;
   hasMoreRows?: boolean;
