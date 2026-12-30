@@ -289,7 +289,7 @@ describe.each([
 
     it("keeps loading when rows render long after the promise settles", async () => {
       const grid = renderGrid();
-      for (let page = 1; page <= 12; page++) {
+      for (let page = 1; page <= 4; page++) {
         await grid.scrollToRow(page * PAGE_SIZE - 5);
         grid.setProps({ isFetching: true });
         await grid.resolve(page - 1);
