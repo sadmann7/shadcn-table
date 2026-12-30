@@ -101,6 +101,7 @@ test("an open editor keeps its text while rows arrive", async ({ page }) => {
   const cell = page
     .locator('[role=row][aria-rowindex="199"]')
     .locator('[aria-colindex="2"]');
+  await cell.click();
   await cell.dblclick();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Still typing");
