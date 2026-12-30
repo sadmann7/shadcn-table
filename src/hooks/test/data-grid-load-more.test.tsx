@@ -56,6 +56,14 @@ describe.each([
   "a %s grid that loads more rows",
   (_base, DataGrid, useDataGrid, getSelectColumn) => {
     beforeEach(() => {
+      // Browsers fire this event and happy-dom doesn't.
+      vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(function (
+        this: HTMLElement,
+        options?: ScrollToOptions | number,
+      ) {
+        if (typeof options === "object") this.scrollTop = options.top ?? 0;
+        queueMicrotask(() => fireEvent.scroll(this));
+      });
       vi.spyOn(
         HTMLElement.prototype,
         "getBoundingClientRect",
@@ -169,6 +177,22 @@ describe.each([
       };
     }
 
+    function getBody() {
+      const body = document.querySelector<HTMLElement>(
+        '[data-slot="data-grid-body"]',
+      );
+      if (!body) throw new Error("The grid has no body");
+      return body;
+    }
+
+    function getShownRowCount() {
+      return Number.parseFloat(getBody().style.height) / 36;
+    }
+
+    function getPlaceholderRows() {
+      return document.querySelector('[data-slot="data-grid-placeholder-rows"]');
+    }
+
     function getIsDimmed() {
       const body = document.querySelector('[data-slot="data-grid-body"]');
       return !!body?.className.includes("opacity-60");
@@ -180,14 +204,15 @@ describe.each([
       );
     }
 
-    it("asks once when the last screen of rows comes into view", async () => {
+    it("asks once when the last row is four screens away", async () => {
       const grid = renderGrid();
       expect(grid.loadMoreRows).not.toHaveBeenCalled();
 
       await grid.scrollToRow(50);
       expect(grid.loadMoreRows).not.toHaveBeenCalled();
 
-      await grid.scrollToRow(85);
+      await grid.scrollToRow(60);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
       await grid.scrollToRow(90);
       expect(grid.loadMoreRows).toHaveBeenCalledOnce();
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
@@ -208,6 +233,85 @@ describe.each([
 
       await grid.resolve(1, { data: getTricks(0, 100) });
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+    });
+
+    it("fills only the screen and one more until someone scrolls", async () => {
+      const grid = renderGrid({ data: getTricks(0, 30) });
+      expect(grid.loadMoreRows).not.toHaveBeenCalled();
+
+      await grid.scrollToRow(1);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      await grid.resolve(0, { data: getTricks(0, 40) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows placeholders for the rows still to come", async () => {
+      const grid = renderGrid();
+      expect(getShownRowCount()).toBe(200);
+      const placeholderRows = getPlaceholderRows();
+      expect(placeholderRows?.getAttribute("aria-hidden")).toBe("true");
+      expect(placeholderRows?.querySelector("[role], [tabindex]")).toBeNull();
+
+      await grid.scrollToRow(190);
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      expect(getShownRowCount()).toBe(300);
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+
+      grid.setProps({ rowCount: 230 });
+      expect(getShownRowCount()).toBe(230);
+      grid.setProps({ rowCount: undefined });
+      expect(getShownRowCount()).toBe(300);
+      grid.setProps({ rowCount: 150 });
+      expect(getShownRowCount()).toBe(201);
+
+      grid.setProps({ hasMoreRows: false });
+      expect(getShownRowCount()).toBe(200);
+      expect(getPlaceholderRows()).toBeNull();
+    });
+
+    it("doesn't load ahead for a new sort from where the last one was", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(60);
+      await grid.resolve(0, { data: getTricks(0, 200) });
+      grid.sort({ data: getTricks(500) });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.getByRole("grid").scrollTop).toBe(0);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the placeholders still, and the view in place, on a failure", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(150);
+      const getStillCount = () =>
+        getPlaceholderRows()?.querySelectorAll(".animate-none").length;
+      expect(getStillCount()).toBe(0);
+
+      await grid.reject(0);
+      expect(getStillCount()).toBe(2);
+      expect(getShownRowCount()).toBe(200);
+      expect(getLoadMoreRow()?.className).toContain("sticky");
+
+      grid.setProps({ error: new Error("The refresh failed") });
+      expect(screen.getByText("The refresh failed")).toBeTruthy();
+      expect(getStillCount()).toBe(2);
+      expect(getShownRowCount()).toBe(200);
+      expect(getLoadMoreRow()).toBeNull();
+    });
+
+    it("eases back to the last row when fewer rows arrive than expected", async () => {
+      vi.spyOn(
+        HTMLElement.prototype,
+        "getBoundingClientRect",
+      ).mockImplementation(() => new DOMRect(0, 0, 800, 0));
+      const animate = vi.fn();
+      HTMLElement.prototype.animate = animate;
+      const grid = renderGrid({ rowCount: undefined });
+      await grid.scrollToRow(100);
+      await grid.resolve(0, { data: getTricks(0, 105), hasMoreRows: false });
+
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.calls[0]?.[0].height[1]).toBe(`${105 * 36}px`);
     });
 
     it("waits for the first rows before asking for more", () => {
@@ -275,6 +379,7 @@ describe.each([
       await grid.scrollToRow(90);
       act(() => grid.table.setSorting([{ id: "name", desc: true }]));
       grid.setProps({ data: getTricks(500, 5) });
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       act(() => grid.table.setSorting([]));
       grid.setProps({ data: getTricks(0) });
       await grid.scrollToRow(90);
@@ -341,6 +446,7 @@ describe.each([
       await grid.scrollToRow(90);
       await grid.reject(0);
       grid.sort({});
+      await grid.scrollToRow(80);
 
       await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");

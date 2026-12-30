@@ -160,7 +160,7 @@ ${LINKS}`,
     ],
     body: `## Load rows on scroll
 
-Pass \`loadMoreRows\` while the server has more rows, and leave it out once they are all loaded. The grid calls it when the last screen of rows comes into view and waits for its promise before it asks again. With TanStack Query:
+Pass \`loadMoreRows\` while the server has more rows, and leave it out once they are all loaded. The grid calls it four screens before the last row and waits for its promise before it asks again. If people scroll past the last row first, they see up to 100 placeholder rows, which turn into real ones in place. A grid nobody has scrolled loads only enough rows to fill the screen and one more. With TanStack Query:
 
 \`\`\`tsx
 const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
@@ -191,10 +191,10 @@ const dataGrid = useDataGrid({
 });
 \`\`\`
 
-- Reject the promise when a page fails, as \`throwOnError\` does. The last row then shows "Couldn't load more rows" with a Retry button. If the promise resolves and no rows arrive within a second, as when a refetch cancels the page, the grid asks again if you pass \`isFetching\`, and shows the same row if you don't.
-- While a page loads the grid ignores \`isFetching\` and \`error\`, and it shows that page's error only in the last row, so pass both as they are.
+- Reject the promise when a page fails, as \`throwOnError\` does. "Couldn't load more rows" and a Retry button then show below the last row, and stay in view among the placeholder rows. If the promise resolves and no rows arrive within a second, as when a refetch cancels the page, the grid asks again if you pass \`isFetching\`, and shows the same message if you don't.
+- While a page loads the grid ignores \`isFetching\` and \`error\`, and it shows that page's error only below the last row, so pass both as they are.
 - The grid asks again after a page with no rows, and stops after three in a row.
-- \`rowCount\` is the server's total for the query. Leave it out if you don't know it.
+- \`rowCount\` is the server's total for the query. Leave it out if you don't know it, and the grid moves back to the last row if people scroll past it.
 - Order the rows by a unique column last, such as the id, or a page can repeat or skip rows.
 - A refetch loads every page again, so set a \`staleTime\` if people scroll far.
 

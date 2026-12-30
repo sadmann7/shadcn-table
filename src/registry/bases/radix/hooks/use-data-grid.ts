@@ -545,7 +545,8 @@ function useDataGrid<
         firstRowIndex = rowIndex;
       }
     }
-    return firstRowIndex ?? 0;
+    if (firstRowIndex !== null) return firstRowIndex;
+    return container.scrollTop > 0 ? Math.max(...rowMapRef.current.keys()) : 0;
   }, []);
 
   const onCellClick = React.useCallback(
