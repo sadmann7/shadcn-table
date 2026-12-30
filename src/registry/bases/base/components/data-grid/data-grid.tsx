@@ -46,6 +46,7 @@ import { DataGridSearch } from "@/registry/bases/base/components/data-grid/data-
 import {
   DataGridErrorNotice,
   DataGridLoadMoreRow,
+  DataGridPlaceholderRows,
   DataGridSkeletonRows,
 } from "@/registry/bases/base/components/data-grid/data-grid-status";
 import { IconPlaceholder } from "@/registry/icons/icon-placeholder";
@@ -54,6 +55,9 @@ const VIEWPORT_OFFSET = 1;
 const COLUMN_OVERSCAN = 2;
 const SERVER_VIEWPORT_WIDTH = 1920;
 const SCROLL_JUMP_EXIT_ROW_COUNT_PER_COMMIT = 2;
+const LOAD_AHEAD_SCREEN_COUNT = 4;
+const MAX_PLACEHOLDER_ROW_COUNT = 100;
+const SETTLE_DURATION_MS = 300;
 
 interface DataGridProps<TData extends RowData>
   extends
@@ -233,8 +237,15 @@ function DataGridViewport<TData extends RowData>({
   const canEditCells = table.getCanEditCells();
   const { status, hasMoreRows, rowCount, loadMoreRows, loadMoreStatus } =
     table.options;
-  const loadMoreRowSize =
-    hasMoreRows && (status === "idle" || status === "refreshing") ? rowSize : 0;
+  const placeholderRowCount =
+    hasMoreRows && status !== "loading"
+      ? clamp(
+          (rowCount ?? Number.POSITIVE_INFINITY) - rows.length,
+          1,
+          MAX_PLACEHOLDER_ROW_COUNT,
+        )
+      : 0;
+  const shownRowCount = rows.length + placeholderRowCount;
   const skeletonRowCount =
     status === "loading" && rows.length === 0
       ? Math.floor((height - insets.start - insets.end) / rowSize)
@@ -284,7 +295,8 @@ function DataGridViewport<TData extends RowData>({
   const pinnedRowIndexRef = React.useRef<number | null>(null);
 
   const rowRangeExtractor = React.useCallback(
-    ({ startIndex, endIndex, overscan: overscanProp, count }: Range) => {
+    ({ startIndex, endIndex, overscan: overscanProp }: Range) => {
+      const count = rows.length;
       const overscan = isScrollJumpingRef.current ? 0 : overscanProp;
       const direction = rowVirtualizerRef.current?.scrollDirection ?? null;
       const before =
@@ -349,13 +361,16 @@ function DataGridViewport<TData extends RowData>({
     initialRect: isHydrated ? undefined : { width: 0, height },
     ...rowVirtualizerOptions,
     rangeExtractor: rowRangeExtractor,
-    count: rows.length,
+    count: shownRowCount,
     getScrollElement: () => dataGridRef.current,
     getItemKey: getRowKey,
     estimateSize: () => rowSize,
     scrollPaddingStart: VIEWPORT_OFFSET,
     scrollPaddingEnd:
-      insets.start + insets.end + VIEWPORT_OFFSET + loadMoreRowSize,
+      insets.start +
+      insets.end +
+      VIEWPORT_OFFSET +
+      (placeholderRowCount > 0 ? rowSize : 0),
   });
 
   const columnRangeExtractor = React.useCallback(
@@ -552,12 +567,15 @@ function DataGridViewport<TData extends RowData>({
     startIndex: 0,
     endIndex: 0,
   };
-  const isLastScreen =
+  // Until someone scrolls, only an unfilled screen loads more.
+  const loadAheadScreenCount = scrollOffset > 0 ? LOAD_AHEAD_SCREEN_COUNT : 1;
+  const isNearEnd =
     !!rowVirtualizer.scrollRect?.height &&
-    endIndex * 2 - startIndex >= rows.length - 1;
+    endIndex + (endIndex - startIndex) * loadAheadScreenCount >=
+      rows.length - 1;
   const canLoadMore =
     !!loadMoreRows &&
-    isLastScreen &&
+    isNearEnd &&
     status === "idle" &&
     loadMoreStatus === "idle";
   const loadMoreRowsRef = useValueAsRef(loadMoreRows);
@@ -567,6 +585,34 @@ function DataGridViewport<TData extends RowData>({
   const totalRowCount = hasMoreRows
     ? Math.max(rowCount ?? rows.length + 1, rows.length)
     : rows.length;
+
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const prevPlaceholderRowCountRef = React.useRef(0);
+  useIsoLayoutEffect(() => {
+    const hasFewerPlaceholders =
+      placeholderRowCount < prevPlaceholderRowCountRef.current;
+    prevPlaceholderRowCountRef.current = placeholderRowCount;
+    const bodySize = shownRowCount * rowSize;
+    const viewportEnd =
+      scrollOffset +
+      (rowVirtualizer.scrollRect?.height ?? 0) -
+      insets.start -
+      insets.end;
+    if (
+      !hasFewerPlaceholders ||
+      scrollOffset >= bodySize ||
+      viewportEnd <= bodySize ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    // The browser scrolls back by as much as the body shrinks.
+    bodyRef.current?.animate(
+      { height: [`${viewportEnd}px`, `${bodySize}px`] },
+      { duration: SETTLE_DURATION_MS, easing: "ease-in-out" },
+    );
+  });
+
   const focusedRowId = table.getFocusedCell()?.row.id;
   const mountedRowKeysRef = React.useRef(new Map<string, number>());
   const pinnedRowIndex = pinnedRowIndexRef.current;
@@ -648,6 +694,7 @@ function DataGridViewport<TData extends RowData>({
         stretchColumns={stretchColumns}
       />
       <div
+        ref={bodyRef}
         role="rowgroup"
         data-slot="data-grid-body"
         {...dataGridBodyProps}
@@ -662,7 +709,7 @@ function DataGridViewport<TData extends RowData>({
         style={{
           ...dataGridBodyProps.style,
           ...(isEditorBehindPinned && { contain: "none" }),
-          height: `${rowVirtualizer.getTotalSize() + skeletonRowCount * rowSize + loadMoreRowSize}px`,
+          height: `${rowVirtualizer.getTotalSize() + skeletonRowCount * rowSize}px`,
         }}
       >
         {skeletonRowCount > 0 && (
@@ -705,16 +752,32 @@ function DataGridViewport<TData extends RowData>({
             </DataGridEditorLayerContext>
           </DataGridRowContext>
         </div>
-        {loadMoreRowSize > 0 && (
-          <DataGridLoadMoreRow
-            table={table}
-            dataGridRef={dataGridRef}
-            aria-rowindex={headerRowCount + rows.length + 1}
+        {placeholderRowCount > 0 && (
+          <div
+            className="absolute inset-x-0"
             style={{
-              top: rowVirtualizer.getTotalSize(),
-              height: loadMoreRowSize,
+              top: rows.length * rowSize,
+              height: placeholderRowCount * rowSize,
             }}
-          />
+          >
+            <DataGridPlaceholderRows
+              table={table}
+              columnWindow={columnWindow}
+              stretchColumns={stretchColumns}
+              rowSize={rowSize}
+              isLoading={
+                isNearEnd && status !== "error" && loadMoreStatus !== "failed"
+              }
+            />
+            {status !== "error" && (
+              <DataGridLoadMoreRow
+                table={table}
+                dataGridRef={dataGridRef}
+                aria-rowindex={headerRowCount + rows.length + 1}
+                style={{ top: insets.headerHeight, height: rowSize }}
+              />
+            )}
+          </div>
         )}
       </div>
       <div

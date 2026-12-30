@@ -25,6 +25,41 @@ test("loads more rows on scroll and again after a failure", async ({
   await expect(grid.getByText("Couldn't load more rows")).toBeHidden();
 });
 
+test("people can scroll past the last row and stay there as rows arrive", async ({
+  page,
+}) => {
+  const grid = page.getByRole("grid", { name: "People" });
+  await setDelay(page, 1000);
+  await scrollToEnd(page);
+  await expect(bodyRow(page, 300)).toHaveCount(0);
+  const scrollTop = await grid.evaluate((element) => element.scrollTop);
+
+  await expect(bodyRow(page, 300)).toBeInViewport();
+  expect(await grid.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+});
+
+test("a failure shows where people scrolled to", async ({ page }) => {
+  const grid = page.getByRole("grid", { name: "People" });
+  await page.getByRole("switch", { name: "Fail the next load" }).click();
+  await scrollToEnd(page);
+  const retry = grid.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+
+  await retry.click();
+  await expect(bodyRow(page, 300)).toBeInViewport();
+});
+
+test("the keyboard stops at the last loaded row", async ({ page }) => {
+  await setDelay(page, 3000);
+  await bodyRow(page, 1).locator('[aria-colindex="2"]').click();
+  for (const key of ["ControlOrMeta+End", "ArrowDown", "Shift+PageDown"]) {
+    await page.keyboard.press(key);
+    await expect(bodyRow(page, 200)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(bodyRow(page, 190)).toBeInViewport();
+  await expect(bodyRow(page, 201)).toBeAttached({ timeout: 5000 });
+});
+
 test("a new sort replaces the rows while a page is loading", async ({
   page,
 }) => {

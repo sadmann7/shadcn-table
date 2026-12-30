@@ -2,12 +2,20 @@
 
 import type { ReactTable, RowData } from "@tanstack/react-table";
 
+import { cn } from "cn";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { ColumnWindow } from "@/lib/data-grid-types";
 
 import { announce } from "@/lib/data-grid-announcer";
-import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
+import {
+  getCellElement,
+  getCellFocusTarget,
+  getColumnBorderVisibility,
+  getColumnPinningStyle,
+  getWindowedColumns,
+} from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/base/ui/button";
 import { Skeleton } from "@/registry/bases/base/ui/skeleton";
@@ -90,6 +98,79 @@ export function DataGridSkeletonRows<TData extends RowData>({
   ));
 }
 
+interface DataGridPlaceholderRowsProps<TData extends RowData> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  columnWindow: ColumnWindow | null;
+  stretchColumns: boolean;
+  rowSize: number;
+  isLoading: boolean;
+}
+
+// Painted as backgrounds, so any number of rows costs one element per column.
+export function DataGridPlaceholderRows<TData extends RowData>({
+  table,
+  columnWindow,
+  stretchColumns,
+  rowSize,
+  isLoading,
+}: DataGridPlaceholderRowsProps<TData>) {
+  const columns = table.getVisibleLeafColumns();
+  const rowLines = `repeating-linear-gradient(transparent 0 ${rowSize - 1}px, var(--border) ${rowSize - 1}px ${rowSize}px)`;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="data-grid-placeholder-rows"
+      className="absolute inset-0 flex bg-background"
+      style={{ backgroundImage: rowLines }}
+    >
+      {getWindowedColumns(columns, columnWindow).map((entry) => {
+        if (entry.type === "spacer") {
+          return (
+            <div
+              key={entry.key}
+              className="shrink-0"
+              style={{ width: entry.size }}
+            />
+          );
+        }
+
+        const { item: column, colIndex } = entry;
+        const isSelectColumn = column.id === "select";
+        const { showEndBorder, showStartBorder } = getColumnBorderVisibility({
+          column,
+          nextColumn: columns[colIndex + 1],
+        });
+
+        return (
+          <div
+            key={column.id}
+            className={cn("px-3", {
+              grow: stretchColumns && !isSelectColumn,
+              "border-s": showStartBorder && !isSelectColumn,
+              "border-e": showEndBorder && !isSelectColumn,
+            })}
+            style={{
+              ...getColumnPinningStyle(column),
+              background: `${rowLines} var(--background)`,
+            }}
+          >
+            <Skeleton
+              className={cn(
+                "h-full rounded-none bg-transparent motion-reduce:animate-none",
+                !isLoading && "animate-none",
+              )}
+              style={{
+                backgroundImage: `repeating-linear-gradient(transparent 0 8px, var(--muted) 8px ${rowSize - 9}px, transparent ${rowSize - 9}px ${rowSize}px)`,
+              }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface DataGridLoadMoreRowProps<TData extends RowData> extends Pick<
   React.ComponentProps<"div">,
   "aria-rowindex" | "style"
@@ -124,7 +205,7 @@ export function DataGridLoadMoreRow<TData extends RowData>({
     <div
       role="row"
       data-slot="data-grid-load-more-row"
-      className="absolute inset-s-0 flex w-full"
+      className={cn("sticky flex", isFailed && "z-20 border-b bg-background")}
       {...props}
     >
       <div
@@ -145,7 +226,7 @@ export function DataGridLoadMoreRow<TData extends RowData>({
             </Button>
           </>
         ) : (
-          "Loading more rows"
+          <span className="sr-only">Loading more rows</span>
         )}
       </div>
     </div>
