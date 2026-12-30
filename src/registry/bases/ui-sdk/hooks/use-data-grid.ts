@@ -240,6 +240,11 @@ function useDataGrid<
     }),
   };
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
+  const [wasFetching, setWasFetching] = React.useState(isFetching);
+  if (queryState && wasFetching !== isFetching) {
+    setWasFetching(isFetching);
+    if (!isFetching && !hasError) setPendingEdit(null);
+  }
   const dataPropRef = useValueAsRef(dataProp);
   const data =
     pendingEdit && pendingEdit.from === dataProp
@@ -277,7 +282,6 @@ function useDataGrid<
     viewKey: string;
     rowsKey: string;
     hasMoreRows: boolean;
-    status: string;
     firstColumnId: string | undefined;
     lastColumnId: string | undefined;
   } | null>(null);
@@ -298,12 +302,10 @@ function useDataGrid<
 
   const onDataChange = React.useCallback(
     (nextData: TData[], details: DataChangeDetails<TData>) => {
-      setPendingEdit({ from: dataPropRef.current, to: nextData });
-      propsRef.current.onDataChange?.(
-        heldRowHandlersRef.current.getEditedRows(nextData),
-        details,
-      );
-      heldRowHandlersRef.current.updateHeldRow(nextData);
+      const editedRows = heldRowHandlersRef.current.getEditedRows(nextData);
+      setPendingEdit({ from: dataPropRef.current, to: editedRows });
+      propsRef.current.onDataChange?.(editedRows, details);
+      heldRowHandlersRef.current.updateHeldRow(editedRows);
 
       const { reason, changes, removedRows } = details;
       if (removedRows.length > 0) {
@@ -984,7 +986,6 @@ function useDataGrid<
       viewKey,
       rowsKey,
       hasMoreRows,
-      status: propsRef.current.status,
       firstColumnId,
       lastColumnId,
     };
@@ -1003,7 +1004,7 @@ function useDataGrid<
       ? !getIsSameRowOrder(previousView.rows, rows) || isEdgeColumnChanged
       : (isNewQuery ||
           previousView.viewKey !== viewKey ||
-          (previousView.status === "refreshing" &&
+          (queryState &&
             previousView.rows.some(
               ({ id }, index) => id !== rows[index]?.id,
             ))) &&

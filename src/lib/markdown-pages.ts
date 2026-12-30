@@ -138,7 +138,7 @@ To keep the query in the URL, pass \`useDataTableUrlState(tasksTableConfig)\` as
 
 - Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
 - \`isPlaceholderData\` says the rows answer an older query. The grid goes to the top once they don't. Without it, the grid goes to the top as soon as someone sorts, filters or searches, while the old rows still show.
-- \`isFetching\` dims the rows during any load, including a refresh. Without it they dim only while \`isPlaceholderData\` is true.
+- \`isFetching\` dims the rows during any load, including a refresh. Without it they dim only while \`isPlaceholderData\` is true. It also tells the grid when a refetch ends, so a cell whose save failed shows the server's value again.
 - \`query\` also has the data table's \`page\` and \`perPage\`. The grid doesn't use them, so ignore them on the server, or it returns ten rows.
 - If you build \`data\` from the response, wrap it in \`useMemo\`. A new array on every render works, but makes a large grid slower.
 - \`queryState\` requires \`getRowId\`. An open editor stays open whatever rows arrive. If the focused row leaves the results, no cell has focus until someone picks one, so the next key can't edit another row.

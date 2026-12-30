@@ -423,6 +423,69 @@ describe.each([
       });
     });
 
+    it("selects one cell when a refetch moves a selected row", () => {
+      const grid = renderGrid();
+      grid.focus("2");
+      act(() => grid.table.setCellSelection([firstNames]));
+
+      grid.respond({
+        data: [
+          ...tricks.filter(({ id }) => id !== "5"),
+          { id: "5", name: "Z" },
+        ],
+      });
+      fireEvent.keyDown(screen.getByRole("grid"), { key: "Delete" });
+
+      const changes = grid.onDataChange.mock.lastCall?.[1].changes;
+      expect(changes?.map(({ rowId }) => rowId)).toEqual(["2"]);
+    });
+
+    it("keeps newer values that arrive while their row is edited", () => {
+      const grid = renderGrid();
+      grid.startEditing("3", "notes");
+      grid.respond({
+        data: tricks.map((trick) =>
+          trick.id === "3" ? { ...trick, name: "Theirs" } : trick,
+        ),
+      });
+
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Mine" },
+      });
+      act(() => {
+        fireEvent.blur(screen.getByRole("textbox"));
+        grid.table.stopEditing();
+      });
+      expect(grid.table.getRow("3").original.name).toBe("Theirs");
+      grid.startEditing("3", "notes");
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Mine again" },
+      });
+      act(() => {
+        fireEvent.blur(screen.getByRole("textbox"));
+        grid.table.stopEditing();
+      });
+
+      expect(grid.onDataChange.mock.calls.map(([rows]) => rows[2])).toEqual([
+        { id: "3", name: "Theirs", notes: "Mine" },
+        { id: "3", name: "Theirs", notes: "Mine again" },
+      ]);
+    });
+
+    it("takes back an unsaved edit once a refetch brings the same rows", () => {
+      const grid = renderGrid();
+      grid.edit("3", "Unsaved");
+
+      grid.respond({ data: tricks, isFetching: true });
+      grid.respond({ data: tricks, error: new Error("Down") });
+      expect(grid.table.getRow("3").original.name).toBe("Unsaved");
+
+      grid.respond({ data: tricks, isFetching: true });
+      expect(grid.table.getRow("3").original.name).toBe("Unsaved");
+      grid.respond({ data: tricks });
+      expect(grid.table.getRow("3").original.name).toBe("Trick 3");
+    });
+
     it("selects no cell when the focused row leaves while another is checked", () => {
       const grid = renderGrid();
       grid.focus("3");

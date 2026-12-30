@@ -63,7 +63,9 @@ export function useDataGridHeldRow<TData extends RowData>({
   function updateHeldRow(rows: TData[]) {
     setHeldRow((current) => {
       const original = current && rows[getRowIndex(rows, current.rowId)];
-      return original ? { ...current, original } : current;
+      return original
+        ? { ...current, original, dataRow: getDataRow(current.rowId) }
+        : current;
     });
   }
 
@@ -72,7 +74,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     if (!heldRow) return rows;
     const { rowId, original, dataRow } = heldRow;
     const newRow = getDataRow(rowId);
-    if (!newRow || newRow === original || newRow === dataRow) return rows;
+    if (!newRow || newRow === dataRow) return rows;
     const previousValues = original as Record<string, unknown>;
     return rows.map((row, index) => {
       if (getRowId?.(row, index) !== rowId) return row;
