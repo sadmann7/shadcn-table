@@ -98,7 +98,10 @@ export function DataGridSkeletonRows<TData extends RowData>({
   ));
 }
 
-interface DataGridPlaceholderRowsProps<TData extends RowData> {
+interface DataGridPlaceholderRowsProps<TData extends RowData> extends Pick<
+  React.ComponentProps<"div">,
+  "style"
+> {
   table: ReactTable<DataGridFeatures, TData, unknown>;
   columnWindow: ColumnWindow | null;
   stretchColumns: boolean;
@@ -113,6 +116,7 @@ export function DataGridPlaceholderRows<TData extends RowData>({
   stretchColumns,
   rowSize,
   isLoading,
+  style,
 }: DataGridPlaceholderRowsProps<TData>) {
   const columns = table.getVisibleLeafColumns();
   const rowLines = `repeating-linear-gradient(transparent 0 ${rowSize - 1}px, var(--border) ${rowSize - 1}px ${rowSize}px)`;
@@ -121,8 +125,8 @@ export function DataGridPlaceholderRows<TData extends RowData>({
     <div
       aria-hidden="true"
       data-slot="data-grid-placeholder-rows"
-      className="absolute inset-0 flex bg-background"
-      style={{ backgroundImage: rowLines }}
+      className="absolute inset-x-0 flex bg-background"
+      style={{ ...style, backgroundImage: rowLines }}
     >
       {getWindowedColumns(columns, columnWindow).map((entry) => {
         if (entry.type === "spacer") {

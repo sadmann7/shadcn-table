@@ -753,33 +753,38 @@ function DataGridViewport<TData extends RowData>({
           </DataGridRowContext>
         </div>
         {placeholderRowCount > 0 && (
-          <div
-            className="absolute inset-x-0"
+          <DataGridPlaceholderRows
+            table={table}
+            columnWindow={columnWindow}
+            stretchColumns={stretchColumns}
+            rowSize={rowSize}
+            isLoading={
+              isNearEnd && status !== "error" && loadMoreStatus !== "failed"
+            }
             style={{
               top: rows.length * rowSize,
               height: placeholderRowCount * rowSize,
             }}
-          >
-            <DataGridPlaceholderRows
-              table={table}
-              columnWindow={columnWindow}
-              stretchColumns={stretchColumns}
-              rowSize={rowSize}
-              isLoading={
-                isNearEnd && status !== "error" && loadMoreStatus !== "failed"
-              }
-            />
-            {status !== "error" && (
-              <DataGridLoadMoreRow
-                table={table}
-                dataGridRef={dataGridRef}
-                aria-rowindex={headerRowCount + rows.length + 1}
-                style={{ top: insets.headerHeight, height: rowSize }}
-              />
-            )}
-          </div>
+          />
         )}
       </div>
+      {/* Firefox loses track of sticky rows in the contained body. */}
+      {placeholderRowCount > 0 && status !== "error" && (
+        <div
+          className="absolute inset-x-0"
+          style={{
+            top: insets.headerHeight + rows.length * rowSize,
+            height: placeholderRowCount * rowSize,
+          }}
+        >
+          <DataGridLoadMoreRow
+            table={table}
+            dataGridRef={dataGridRef}
+            aria-rowindex={headerRowCount + rows.length + 1}
+            style={{ top: insets.headerHeight, height: rowSize }}
+          />
+        </div>
+      )}
       <div
         ref={setEditorLayer}
         data-slot="data-grid-editor-layer"

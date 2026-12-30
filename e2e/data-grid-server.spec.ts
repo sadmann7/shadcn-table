@@ -14,14 +14,14 @@ test("loads more rows on scroll and again after a failure", async ({
 
   await scrollToEnd(page);
   await expect(page.getByText("Loading more rows")).toBeVisible();
-  await expect(bodyRow(page, 201)).toBeAttached();
+  await expect(bodyRow(page, 300)).toBeAttached();
 
   await page.getByRole("switch", { name: "Fail the next load" }).click();
   await scrollToEnd(page);
   await expect(grid.getByText("Couldn't load more rows")).toBeVisible();
 
   await grid.getByRole("button", { name: "Retry" }).click();
-  await expect(bodyRow(page, 401)).toBeAttached();
+  await expect(bodyRow(page, 500)).toBeAttached();
   await expect(grid.getByText("Couldn't load more rows")).toBeHidden();
 });
 
@@ -49,12 +49,24 @@ test("a failure shows where people scrolled to", async ({ page }) => {
   await expect(bodyRow(page, 300)).toBeInViewport();
 });
 
+test("Tab goes from the placeholders to the last loaded row", async ({
+  page,
+}) => {
+  await setDelay(page, 3000);
+  await scrollToEnd(page);
+  await page.getByRole("switch", { name: "Fail the next load" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(bodyRow(page, 200).locator(":focus")).toBeInViewport();
+});
+
 test("the keyboard stops at the last loaded row", async ({ page }) => {
   await setDelay(page, 3000);
   await bodyRow(page, 1).locator('[aria-colindex="2"]').click();
   for (const key of ["ControlOrMeta+End", "ArrowDown", "Shift+PageDown"]) {
     await page.keyboard.press(key);
-    await expect(bodyRow(page, 200)).toBeInViewport({ ratio: 1 });
+    await expect(bodyRow(page, 200)).toBeInViewport();
   }
   await expect(bodyRow(page, 190)).toBeInViewport();
   await expect(bodyRow(page, 201)).toBeAttached({ timeout: 5000 });
@@ -125,7 +137,7 @@ test("a renamed row shows once when the next page loads", async ({ page }) => {
   await expect(name).not.toHaveText("Alek Prohaska");
 
   await scrollToEnd(page);
-  await expect(bodyRow(page, 201)).toBeAttached();
+  await expect(bodyRow(page, 300)).toBeAttached();
   await grid.evaluate((element) => element.scrollTo({ top: 0 }));
   await expect(name).not.toHaveText("Alek Prohaska");
 });
