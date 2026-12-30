@@ -56,6 +56,14 @@ describe.each([
   "a %s grid that loads more rows",
   (_base, DataGrid, useDataGrid, getSelectColumn) => {
     beforeEach(() => {
+      // Browsers fire this event and happy-dom doesn't.
+      vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(function (
+        this: HTMLElement,
+        options?: ScrollToOptions | number,
+      ) {
+        if (typeof options === "object") this.scrollTop = options.top ?? 0;
+        queueMicrotask(() => fireEvent.scroll(this));
+      });
       vi.spyOn(
         HTMLElement.prototype,
         "getBoundingClientRect",
