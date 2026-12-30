@@ -174,9 +174,7 @@ function useDataGrid<
   const {
     rows: shownData,
     rowsKey,
-    onEditorClose,
-    onRowLeave,
-    getEditedRows,
+    ...heldRowHandlers
   } = useDataGridHeldRow({
     isEnabled: queryState !== undefined,
     data: dataProp,
@@ -192,11 +190,7 @@ function useDataGrid<
       return rowId ? { rowId, isEditing: !!editingCell } : null;
     },
   });
-  const heldRowHandlersRef = useValueAsRef({
-    onEditorClose,
-    onRowLeave,
-    getEditedRows,
-  });
+  const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
   const data =
