@@ -104,7 +104,7 @@ test("an edited search result keeps its value after the search closes", async ({
   const age = bodyRow(page, 1).locator('[aria-colindex="3"]');
   const firstName = await name.innerText();
   await name.click();
-  await page.keyboard.press("ControlOrMeta+F");
+  await page.keyboard.press("ControlOrMeta+f");
   const search = page.getByRole("textbox", { name: "Find in table" });
   await search.fill(firstName);
   await expect(grid).not.toHaveAttribute("aria-rowcount", "12001");
