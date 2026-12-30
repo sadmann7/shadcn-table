@@ -108,9 +108,9 @@ function DataGridSearchContentImpl<TData extends RowData>({
     }
 
     isComposingRef.current = false;
-    isOpenedByQueryRef.current = false;
+    if (!table.getSearchOpen()) isOpenedByQueryRef.current = false;
     if (manualSearch) debouncedSearch.cancel();
-  }, [searchOpen, manualSearch, debouncedSearch]);
+  }, [searchOpen, manualSearch, debouncedSearch, table]);
 
   React.useEffect(() => {
     if (!searchOpen) return;
