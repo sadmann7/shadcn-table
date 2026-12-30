@@ -186,13 +186,10 @@ describe.each([
           act(() => screen.getByRole("grid").focus());
           act(() => table.setFocusedCell(rowId, "name"));
         },
-        startEditing: (rowId: string, columnId: string) =>
-          act(() =>
-            table
-              .getRow(rowId)
-              .getAllCellsByColumnId()
-              [columnId]?.startEditing(),
-          ),
+        startEditing: (rowId: string, columnId: string) => {
+          const cells = table.getRow(rowId).getAllCellsByColumnId();
+          act(() => cells[columnId]?.startEditing());
+        },
         edit: (rowId: string, name: string) => {
           act(() => {
             table.updateCells({ rowId, columnId: "name", value: name });
