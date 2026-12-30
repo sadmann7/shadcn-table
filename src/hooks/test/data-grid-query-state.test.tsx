@@ -402,6 +402,53 @@ describe.each([
       expect(grid.getFocusedRowId()).toBe("3");
     });
 
+    it("keeps an earlier edit when the same row is edited again before a refetch", () => {
+      const grid = renderGrid();
+      grid.edit("3", "First");
+      grid.startEditing("3", "notes");
+
+      act(() => {
+        grid.table.updateCells({
+          rowId: "3",
+          columnId: "notes",
+          value: "Second",
+        });
+        grid.table.commitCellUpdates();
+        grid.table.stopEditing();
+      });
+
+      expect(grid.onDataChange.mock.lastCall?.[0][2]).toMatchObject({
+        name: "First",
+        notes: "Second",
+      });
+    });
+
+    it("selects no cell when the focused row leaves while another is checked", () => {
+      const grid = renderGrid();
+      grid.focus("3");
+      act(() => grid.table.setRowSelection({ "10": true }));
+
+      grid.respond({ data: tricks.filter(({ id }) => id !== "3") });
+      fireEvent.keyDown(screen.getByRole("grid"), { key: "Delete" });
+
+      expect(grid.getFocusedRowId()).toBeUndefined();
+      expect(grid.table.atoms.rowSelection.get()).toEqual({ "10": true });
+      expect(grid.onDataChange).not.toHaveBeenCalled();
+    });
+
+    it("selects no cell when a row leaves after its delete was undone", () => {
+      const grid = renderGrid();
+      grid.focus("3");
+      act(() => grid.table.deleteRows(["3"]));
+      expect(grid.getFocusedRowId()).toBe("4");
+      act(() => void grid.table.undo());
+      grid.focus("3");
+
+      grid.respond({ data: tricks.filter(({ id }) => id !== "3") });
+
+      expect(grid.getFocusedRowId()).toBeUndefined();
+    });
+
     it("keeps an open editor when its row leaves the results", () => {
       const grid = renderGrid();
       grid.focus("3");

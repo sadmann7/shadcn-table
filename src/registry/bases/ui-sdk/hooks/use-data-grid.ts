@@ -968,7 +968,7 @@ function useDataGrid<
     const isEdgeColumnChanged =
       previousView.firstColumnId !== firstColumnId ||
       previousView.lastColumnId !== lastColumnId;
-    const isFromCheckedRows =
+    let isFromCheckedRows =
       currentTable.getHasRowSelection() &&
       getIsBuiltFromCheckedRows(cellSelection, derivedRanges);
     const isStretched = isFromCheckedRows
@@ -1004,13 +1004,16 @@ function useDataGrid<
         // Moving to another row here would send the next key to it.
         const isActiveRowLost =
           queryState &&
-          !isFromCheckedRows &&
           activeRange &&
           !rowsById[activeRange.anchorRowId] &&
           !deletedRowIdsRef.current.includes(activeRange.anchorRowId);
         let ranges = isActiveRowLost
           ? []
           : cellSelection.map((range) => remainingRanges.get(range) ?? range);
+        if (isActiveRowLost) {
+          isFromCheckedRows = false;
+          derivedRanges = null;
+        }
         resetRangesRef.current = ranges;
         currentTable.setCellSelection(ranges);
 
@@ -1055,6 +1058,8 @@ function useDataGrid<
           currentTable.startCellDrag(dragCell);
         }
       }
+
+      deletedRowIdsRef.current = [];
 
       const editingCell = currentTable.getEditingCell();
       if (editingCell && !rowsById[editingCell.rowId]) {
@@ -2072,7 +2077,7 @@ function useDataGrid<
       if (isServerRef.current && !isSameCell) {
         if (wasEditing) table.commitCellUpdates();
         const row = editingCell && table.getRow(editingCell.rowId);
-        heldRowHandlersRef.current.setHeldRow(
+        heldRowHandlersRef.current.holdRow(
           row && { rowId: row.id, index: row.index, original: row.original },
         );
       }
