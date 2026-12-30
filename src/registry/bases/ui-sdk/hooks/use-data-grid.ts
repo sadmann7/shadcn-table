@@ -221,6 +221,7 @@ function useDataGrid<
     rowsKey,
     isAwaitingRows,
     isFetching,
+    isFetchingKnown: isFetchingProp !== undefined,
     error: gridProps.error,
     getRowId: gridProps.getRowId,
   });

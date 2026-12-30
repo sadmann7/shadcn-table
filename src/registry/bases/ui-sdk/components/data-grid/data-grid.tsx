@@ -570,7 +570,10 @@ function DataGridViewport<TData extends RowData>({
     !!rowVirtualizer.scrollRect?.height &&
     endIndex * 2 - startIndex >= rows.length - 1;
   const canLoadMore =
-    isLastScreen && status === "idle" && loadMoreStatus === "idle";
+    !!loadMoreRows &&
+    isLastScreen &&
+    status === "idle" &&
+    loadMoreStatus === "idle";
   const loadMoreRowsRef = useValueAsRef(loadMoreRows);
   React.useEffect(() => {
     if (canLoadMore) void loadMoreRowsRef.current?.();

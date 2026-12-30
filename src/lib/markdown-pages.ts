@@ -170,6 +170,7 @@ const tasks = useInfiniteQuery({
   initialPageParam: 0,
   getNextPageParam: (page) => page.nextOffset,
   placeholderData: keepPreviousData,
+  structuralSharing: false,
 });
 const data = React.useMemo(
   () => tasks.data?.pages.flatMap((page) => page.rows),
@@ -191,7 +192,7 @@ const dataGrid = useDataGrid({
 });
 \`\`\`
 
-- Reject the promise when a page fails, as \`throwOnError\` does. The last row then shows "Couldn't load more rows" with a Retry button. If the promise resolves and no rows arrive within a second, the grid shows the same.
+- Reject the promise when a page fails, as \`throwOnError\` does. The last row then shows "Couldn't load more rows" with a Retry button. If the promise resolves and no rows arrive within a second, as when a refetch cancels the page, the grid asks again if you pass \`isFetching\`, and shows the same row if you don't.
 - While a page loads the grid ignores \`isFetching\` and \`error\`, and it shows that page's error only in the last row, so pass both as they are.
 - The grid asks again after a page with no rows, and stops after three in a row.
 - \`rowCount\` is the server's total for the query. Leave it out if you don't know it.
@@ -212,7 +213,7 @@ async function onDataChange(_rows: Task[], { changes }: DataChangeDetails<Task>)
 }
 \`\`\`
 
-With offset pages, an edit to a sorted or filtered column can move its row to another page, and so can adding or deleting a row. Every row after it then has a different offset, so the next page repeats one row and skips another. The grid shows the edit until the pages arrive, dims the rows meanwhile, and asks for no more pages. After a failed save, the refetch takes the edit back.
+With offset pages, an edit to a sorted or filtered column can move its row to another page, and so can adding or deleting a row. Every row after it then has a different offset, so the next page repeats one row and skips another. The grid shows the edit until the pages arrive, dims the rows meanwhile, and asks for no more pages. The grid drops the edit when \`data\` becomes a new array. TanStack Query returns the old array when a refetch changes nothing, as after a failed save, so set \`structuralSharing: false\` on the query or the unsaved value stays.
 
 ### With a server action
 

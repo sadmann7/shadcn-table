@@ -77,6 +77,7 @@ export function PeopleGrid() {
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
+    structuralSharing: false,
   });
   const data = React.useMemo(
     () => people.data?.pages.flatMap((page) => page.rows),

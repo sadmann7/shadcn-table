@@ -22,6 +22,7 @@ interface UseDataGridLoadMoreOptions<TData> {
   rowsKey: string;
   isAwaitingRows: boolean;
   isFetching: boolean;
+  isFetchingKnown: boolean;
   error: unknown;
   getRowId: ((row: TData, index: number) => string) | undefined;
 }
@@ -32,6 +33,7 @@ export function useDataGridLoadMore<TData extends RowData>({
   rowsKey,
   isAwaitingRows,
   isFetching,
+  isFetchingKnown,
   error,
   getRowId,
 }: UseDataGridLoadMoreOptions<TData>) {
@@ -41,6 +43,7 @@ export function useDataGridLoadMore<TData extends RowData>({
   const firstRow = loadMoreRows && data?.[0];
   const firstRowId = firstRow && getRowId?.(firstRow, 0);
   const isCurrent = !!load && load.rowsKey === rowsKey && !isAwaitingRows;
+  if (load?.status === "settled" && load.rowCount < rowCount) setLoad(null);
   const isEmptyPage =
     load?.status === "settled" &&
     load.data !== data &&
@@ -66,11 +69,19 @@ export function useDataGridLoadMore<TData extends RowData>({
   React.useEffect(() => {
     if (!isMissingRows) return;
     const timer = setTimeout(
-      () => setLoad((load) => load && { ...load, status: "failed" }),
+      () =>
+        setLoad(
+          (load) =>
+            load &&
+            // A refetch can cancel the page, and then nothing is loading it.
+            (isFetchingKnown
+              ? { ...load, data: undefined }
+              : { ...load, status: "failed" }),
+        ),
       MISSING_ROWS_MS,
     );
     return () => clearTimeout(timer);
-  }, [isMissingRows]);
+  }, [isMissingRows, isFetchingKnown]);
 
   async function onLoadMore() {
     if (!loadMoreRows) return;
@@ -91,6 +102,8 @@ export function useDataGridLoadMore<TData extends RowData>({
 
     let result: Pick<PageLoad, "status" | "error"> = { status: "settled" };
     try {
+      // The app's query can take a new sort in an effect that runs after the grid's.
+      await Promise.resolve();
       await loadMoreRows();
       // An array built on every render is a new one before it has the new rows.
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));

@@ -201,7 +201,7 @@ describe.each([
 
     it("keeps asking until the rows fill the screen", async () => {
       const grid = renderGrid({ data: getTricks(0, 5) });
-      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledOnce());
 
       await grid.resolve(0, { data: getTricks(0, 10) });
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
@@ -235,7 +235,7 @@ describe.each([
       expect(grid.loadMoreRows).toHaveBeenCalledOnce();
 
       fireEvent.click(within(row).getByRole("button", { name: "Retry" }));
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       expect(row.textContent).toContain("Loading more rows");
       expect(document.activeElement?.textContent).toContain("Trick 95");
     });
@@ -261,7 +261,7 @@ describe.each([
       act(() => grid.table.setSorting([{ id: "name", desc: true }]));
       grid.setProps({ isFetching: true });
       grid.setProps({ isFetching: false, data: getTricks(500, 5) });
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
 
       await grid.reject(0);
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
@@ -316,13 +316,33 @@ describe.each([
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
+    it("asks once more pages turn up while the last row is in view", async () => {
+      const grid = renderGrid({ data: getTricks(0, 5), hasMoreRows: false });
+
+      grid.setProps({ hasMoreRows: true });
+
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledOnce());
+    });
+
+    it("doesn't count a reset to the first page as an empty page", async () => {
+      const grid = renderGrid({ data: getTricks(0, 5) });
+      for (let index = 0; index < 4; index++) {
+        await waitFor(() =>
+          expect(grid.loadMoreRows).toHaveBeenCalledTimes(index + 1),
+        );
+        await grid.resolve(index, { data: getTricks(0, 100) });
+        grid.setProps({ data: getTricks(0, 5) });
+      }
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
     it("asks for a page of a new sort with the same rows after a failure", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
       await grid.reject(0);
       grid.sort({});
 
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
@@ -353,7 +373,7 @@ describe.each([
       expect(grid.loadMoreRows).toHaveBeenCalledOnce();
 
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       await grid.resolve(1, { data: getTricks(0, 200), error: null });
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
@@ -413,7 +433,7 @@ describe.each([
 
       act(() => grid.table.setSorting([{ id: "name", desc: true }]));
       grid.setProps({ data: getTricks(500, 5) });
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
@@ -468,7 +488,7 @@ describe.each([
 
       grid.setProps({ data: getTricks(500) });
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(grid.loadMoreRows).toHaveBeenCalledTimes(2));
     });
 
     it("asks again when the rows it was loading for are swapped out", async () => {
