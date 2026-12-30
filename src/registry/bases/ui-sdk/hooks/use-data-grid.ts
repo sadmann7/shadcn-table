@@ -41,6 +41,7 @@ import type {
 
 import { useDataGridColumnDrag } from "@/hooks/use-data-grid-column-drag";
 import { useDataGridHeldRow } from "@/hooks/use-data-grid-held-row";
+import { useDataGridLoadMore } from "@/hooks/use-data-grid-load-more";
 import { useDataGridQuery } from "@/hooks/use-data-grid-query";
 import {
   announce,
@@ -127,9 +128,8 @@ interface UseDataGridProps<TData extends RowData> extends Omit<
   | "features"
   | "data"
   | "status"
-  | "rowsKey"
-  | "isAwaitingRows"
   | "hasMoreRows"
+  | "loadMoreStatus"
   | "manualSearch"
   | "filterVariants"
 > {
@@ -212,26 +212,31 @@ function useDataGrid<
   const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
   const isServerRef = useValueAsRef(queryState !== undefined);
   const isAwaitingRows = query.rowsKey !== rowsKey;
-  const [hadMoreRows, setHadMoreRows] = React.useState(
-    !!gridProps.loadMoreRows,
-  );
-  const status = getDataTableStatus({
-    hasData: dataProp !== undefined,
-    isFetching: query.isRequesting || query.isAwaitingSend,
-    hasError,
-  });
-  const hasMoreRows =
-    isAwaitingRows && status !== "idle"
-      ? hadMoreRows
-      : !!gridProps.loadMoreRows;
+  const [hadMoreRows, setHadMoreRows] = React.useState(false);
+  const hasMoreRows = isAwaitingRows ? hadMoreRows : !!gridProps.loadMoreRows;
   if (hasMoreRows !== hadMoreRows) setHadMoreRows(hasMoreRows);
+  const loadMore = useDataGridLoadMore({
+    loadMoreRows: gridProps.loadMoreRows,
+    data: dataProp,
+    rowsKey,
+    isAwaitingRows,
+    isFetching,
+    error: gridProps.error,
+    getRowId: gridProps.getRowId,
+  });
   const props = {
     ...gridProps,
     ...query.options,
-    rowsKey,
-    isAwaitingRows,
+    error: loadMore.error,
+    loadMoreRows: gridProps.loadMoreRows && loadMore.onLoadMore,
+    loadMoreStatus: loadMore.status,
     hasMoreRows,
-    status,
+    status: getDataTableStatus({
+      hasData: dataProp !== undefined,
+      isFetching:
+        loadMore.isFetching || query.isAwaitingAnswer || query.isAwaitingSend,
+      hasError: loadMore.error !== undefined && loadMore.error !== null,
+    }),
   };
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);

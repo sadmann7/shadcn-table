@@ -23,7 +23,6 @@ import type { DataGridFeatures } from "@/lib/data-grid-features";
 import type { ColumnWindow } from "@/lib/data-grid-types";
 import type { useDataGrid } from "@/registry/bases/radix/hooks/use-data-grid";
 
-import { useDataGridLoadMore } from "@/hooks/use-data-grid-load-more";
 import {
   getColumnBorderVisibility,
   getColumnPinningStyle,
@@ -232,7 +231,8 @@ function DataGridViewport<TData extends RowData>({
   const isColumnVirtualizationEnabled =
     !stretchColumns && headerGroups.length === 1;
   const canEditCells = table.getCanEditCells();
-  const { status, hasMoreRows, rowCount } = table.options;
+  const { status, hasMoreRows, rowCount, loadMoreRows, loadMoreStatus } =
+    table.options;
   const loadMoreRowSize =
     hasMoreRows && (status === "idle" || status === "refreshing") ? rowSize : 0;
   const skeletonRowCount =
@@ -552,13 +552,15 @@ function DataGridViewport<TData extends RowData>({
     startIndex: 0,
     endIndex: 0,
   };
-  const { isFailed, onRetry } = useDataGridLoadMore({
-    table,
-    loadedRowCount: table.getCoreRowModel().rows.length,
-    isLastScreen:
-      !!rowVirtualizer.scrollRect?.height &&
-      endIndex * 2 - startIndex >= rows.length - 1,
-  });
+  const isLastScreen =
+    !!rowVirtualizer.scrollRect?.height &&
+    endIndex * 2 - startIndex >= rows.length - 1;
+  const canLoadMore =
+    isLastScreen && status === "idle" && loadMoreStatus === "idle";
+  const loadMoreRowsRef = useValueAsRef(loadMoreRows);
+  React.useEffect(() => {
+    if (canLoadMore) void loadMoreRowsRef.current?.();
+  }, [canLoadMore, loadMoreRowsRef]);
   const totalRowCount = hasMoreRows
     ? Math.max(rowCount ?? rows.length + 1, rows.length)
     : rows.length;
@@ -709,8 +711,6 @@ function DataGridViewport<TData extends RowData>({
               top: rowVirtualizer.getTotalSize(),
               height: loadMoreRowSize,
             }}
-            isFailed={isFailed}
-            onRetry={onRetry}
           />
         )}
       </div>

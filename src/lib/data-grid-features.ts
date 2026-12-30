@@ -169,9 +169,8 @@ interface TableOptions_DataGridData<TData extends RowData> {
   readOnly?: boolean;
   status?: DataGridStatus;
   filterVariants?: Record<string, string>;
-  rowsKey?: string;
-  isAwaitingRows?: boolean;
   hasMoreRows?: boolean;
+  loadMoreStatus?: "idle" | "loading" | "failed";
   error?: unknown;
   onRetry?: () => void;
   rowCount?: number;

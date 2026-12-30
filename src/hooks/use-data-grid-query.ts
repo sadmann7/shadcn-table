@@ -145,7 +145,7 @@ export function useDataGridQuery<
     columns,
     options: getQueryOptions(),
     rowsKey: queryState ? getRowsKey(queryState.query) : "",
-    isRequesting: isFetching || isAwaitingAnswer,
+    isAwaitingAnswer,
     isAwaitingSend,
   };
 }

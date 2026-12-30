@@ -43,6 +43,7 @@ interface GridProps {
   rowCount?: number;
   isFetching?: boolean;
   isPlaceholderData?: boolean;
+  error?: Error | null;
   isLocal?: boolean;
   buildData?: (data: Trick[]) => Trick[];
 }
@@ -162,10 +163,15 @@ describe.each([
             await new Promise((resolve) => setTimeout(resolve, 60));
           });
         },
-        reject: async (index: number) => {
-          await act(async () => requests[index]?.reject(new Error("Down")));
+        reject: async (index: number, error = new Error("Down")) => {
+          await act(async () => requests[index]?.reject(error));
         },
       };
+    }
+
+    function getIsDimmed() {
+      const body = document.querySelector('[data-slot="data-grid-body"]');
+      return !!body?.className.includes("opacity-60");
     }
 
     function getLoadMoreRow() {
@@ -238,11 +244,12 @@ describe.each([
       const grid = renderGrid();
       await grid.scrollToRow(90);
 
-      await grid.resolve(0);
+      await grid.resolve(0, { data: getTricks(0) });
       expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
 
-      for (let index = 1; index < 12; index++) await grid.resolve(index);
-      expect(grid.loadMoreRows).toHaveBeenCalledTimes(10);
+      await grid.resolve(1, { data: getTricks(0) });
+      await grid.resolve(2, { data: getTricks(0) });
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(3);
       expect(getLoadMoreRow()?.textContent).toContain(
         "Couldn't load more rows",
       );
@@ -294,14 +301,71 @@ describe.each([
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
     });
 
-    it("forgets ten empty pages once rows arrive", async () => {
+    it("asks for a page once when its rows render late or never", async () => {
       const grid = renderGrid();
       await grid.scrollToRow(90);
-      for (let index = 0; index < 10; index++) await grid.resolve(index);
+      await grid.resolve(0);
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
       expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
 
       grid.setProps({ data: getTricks(0, 200) });
       expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("asks for a page of a new sort with the same rows after a failure", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      await grid.reject(0);
+      grid.sort({});
+
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("shows a failed page once given every fetch and error", async () => {
+      const grid = renderGrid();
+      const error = new Error("Page 2 is down");
+      await grid.scrollToRow(90);
+      grid.setProps({ isFetching: true });
+      expect(getIsDimmed()).toBe(false);
+
+      await grid.reject(0, error);
+      grid.setProps({ isFetching: false, error });
+      expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
+      expect(document.body.textContent).not.toContain("Page 2 is down");
+
+      grid.setProps({ error: new Error("The refresh failed") });
+      expect(screen.getByText("The refresh failed")).toBeTruthy();
+    });
+
+    it("stops after one page that fails without rejecting", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      await grid.resolve(0);
+      grid.setProps({ error: new Error("Page 2 is down") });
+
+      expect(getLoadMoreRow()?.textContent).toContain("Couldn't load");
+      expect(document.body.textContent).not.toContain("Page 2 is down");
+      expect(grid.loadMoreRows).toHaveBeenCalledOnce();
+
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(grid.loadMoreRows).toHaveBeenCalledTimes(2);
+      await grid.resolve(1, { data: getTricks(0, 200), error: null });
+      expect(getLoadMoreRow()?.textContent).toContain("Loading more rows");
+    });
+
+    it("shows that a new sort is loading while a page still loads", async () => {
+      const grid = renderGrid();
+      await grid.scrollToRow(90);
+      grid.sort({ isPlaceholderData: true, isFetching: true });
+      expect(getIsDimmed()).toBe(true);
+
+      grid.setProps({ isFetching: false, error: new Error("The sort failed") });
+      expect(screen.getByText("The sort failed")).toBeTruthy();
     });
 
     it("holds back a page that fails while a new sort loads", async () => {

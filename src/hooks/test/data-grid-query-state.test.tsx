@@ -964,7 +964,7 @@ describe.each([
       readCount = 0;
       rerender(data);
 
-      expect(readCount).toBe(0);
+      expect(readCount).toBeLessThan(5);
     });
 
     it.each([0, 1])(

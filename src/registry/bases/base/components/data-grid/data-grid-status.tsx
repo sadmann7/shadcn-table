@@ -6,12 +6,13 @@ import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
-import { LOAD_FAILED_TEXT } from "@/hooks/use-data-grid-load-more";
 import { announce } from "@/lib/data-grid-announcer";
 import { getCellElement, getCellFocusTarget } from "@/lib/data-grid-utils";
 import { getDataTableErrorMessage } from "@/lib/data-table-utils";
 import { Button } from "@/registry/bases/base/ui/button";
 import { Skeleton } from "@/registry/bases/base/ui/skeleton";
+
+const LOAD_FAILED_TEXT = "Couldn't load more rows";
 
 interface DataGridErrorNoticeProps<TData extends RowData> {
   table: ReactTable<DataGridFeatures, TData, unknown>;
@@ -95,19 +96,22 @@ interface DataGridLoadMoreRowProps<TData extends RowData> extends Pick<
 > {
   table: ReactTable<DataGridFeatures, TData, unknown>;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
-  isFailed: boolean;
-  onRetry: () => void;
 }
 
 export function DataGridLoadMoreRow<TData extends RowData>({
   table,
   dataGridRef,
-  isFailed,
-  onRetry,
   ...props
 }: DataGridLoadMoreRowProps<TData>) {
+  const { loadMoreRows, loadMoreStatus } = table.options;
+  const isFailed = loadMoreStatus === "failed";
+
+  React.useEffect(() => {
+    if (isFailed) announce(LOAD_FAILED_TEXT, { assertiveness: "assertive" });
+  }, [isFailed]);
+
   function onRetryClick() {
-    onRetry();
+    void loadMoreRows?.();
     const dataGrid = dataGridRef.current;
     const cell = table.getFocusedCell();
     const cellElement =
