@@ -163,8 +163,7 @@ ${LINKS}`,
 Pass \`loadMoreRows\` while the server has more rows, and leave it out once they are all loaded. The grid calls it when the last screen of rows comes into view and waits for its promise before it asks again. With TanStack Query:
 
 \`\`\`tsx
-const queryState = useDataTableUrlState(tasksTableConfig);
-const { query } = queryState;
+const [query, setQuery] = React.useState(tasksTableConfig.defaultQuery);
 const tasks = useInfiniteQuery({
   queryKey: ["tasks", query],
   queryFn: ({ pageParam, signal }) => fetchTasks(query, pageParam, { signal }),
@@ -177,11 +176,12 @@ const data = React.useMemo(
   [tasks.data],
 );
 const dataGrid = useDataGrid({
-  queryState,
+  queryState: { config: tasksTableConfig, query, onQueryChange: setQuery },
   columns,
   data,
-  isFetching: tasks.isFetching && !tasks.isFetchingNextPage,
-  error: tasks.isFetchNextPageError ? null : tasks.error,
+  isPlaceholderData: tasks.isPlaceholderData,
+  isFetching: tasks.isFetching,
+  error: tasks.error,
   onRetry: () => void tasks.refetch(),
   rowCount: tasks.data?.pages[0]?.rowCount,
   loadMoreRows: tasks.hasNextPage
@@ -191,40 +191,28 @@ const dataGrid = useDataGrid({
 });
 \`\`\`
 
-- \`throwOnError\` makes a failed page reject, and the last row then shows "Couldn't load more rows" with a Retry button.
+- Reject the promise when a page fails, as \`throwOnError\` does. The last row then shows "Couldn't load more rows" with a Retry button. If the promise resolves and no rows arrive within a second, the grid shows the same.
+- While a page loads the grid ignores \`isFetching\` and \`error\`, and it shows that page's error only in the last row, so pass both as they are.
+- The grid asks again after a page with no rows, and stops after three in a row.
 - \`rowCount\` is the server's total for the query. Leave it out if you don't know it.
 - Order the rows by a unique column last, such as the id, or a page can repeat or skip rows.
-- Keep edits outside the query cache, as below. TanStack Query adds a new page to the pages it had when the request began, so an edit written to the cache in between is lost.
 - A refetch loads every page again, so set a \`staleTime\` if people scroll far.
 
 ### Edit loaded rows
 
-Save each change on the server, and lay the edited rows over the loaded ones:
+Save each change on the server, then load the pages again before the next one:
 
 \`\`\`tsx
-const [editedRows, setEditedRows] = React.useState(new Map<string, Task>());
-const data = React.useMemo(
-  () =>
-    tasks.data?.pages
-      .flatMap((page) => page.rows)
-      .map((row) => editedRows.get(row.id) ?? row),
-  [tasks.data, editedRows],
-);
-
-function onDataChange(rows: Task[], { changes }: DataChangeDetails<Task>) {
-  void saveTasks(changes);
-  const changedIds = new Set(changes.map((change) => change.rowId));
-  setEditedRows((current) => {
-    const next = new Map(current);
-    for (const row of rows) {
-      if (changedIds.has(row.id)) next.set(row.id, row);
-    }
-    return next;
-  });
+async function onDataChange(_rows: Task[], { changes }: DataChangeDetails<Task>) {
+  try {
+    await saveTasks(changes);
+  } finally {
+    await tasks.refetch();
+  }
 }
 \`\`\`
 
-An edited row stays on top of the server's row until the page reloads. Later changes to it on the server don't show, and a save that fails isn't undone.
+With offset pages, an edit to a sorted or filtered column can move its row to another page, and so can adding or deleting a row. Every row after it then has a different offset, so the next page repeats one row and skips another. The grid shows the edit until the pages arrive, dims the rows meanwhile, and asks for no more pages. After a failed save, the refetch takes the edit back.
 
 ### With a server action
 

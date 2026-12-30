@@ -71,6 +71,30 @@ test("keeps an edit made while a page is loading", async ({ page }) => {
   await expect(cell).toHaveText("Edited");
 });
 
+test("a renamed row shows once when the next page loads", async ({ page }) => {
+  await setDelay(page, 0);
+  const grid = page.getByRole("grid", { name: "People" });
+  await grid
+    .getByRole("columnheader", { name: "Name" })
+    .getByRole("button")
+    .first()
+    .click();
+  await page.getByRole("menuitemcheckbox", { name: "Sort ascending" }).click();
+  const name = bodyRow(page, 1).locator('[aria-colindex="2"]');
+  await expect(name).toHaveText("Abdullah Gerhold");
+
+  await name.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Alek Prohaska");
+  await page.keyboard.press("Enter");
+  await expect(name).not.toHaveText("Alek Prohaska");
+
+  await scrollToEnd(page);
+  await expect(bodyRow(page, 201)).toBeAttached();
+  await grid.evaluate((element) => element.scrollTo({ top: 0 }));
+  await expect(name).not.toHaveText("Alek Prohaska");
+});
+
 function bodyRow(page: Page, rowNumber: number) {
   return page.locator(
     `[role=row][aria-rowindex="${rowNumber + 1}"]:has([aria-colindex])`,

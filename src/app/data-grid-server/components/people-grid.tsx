@@ -7,7 +7,6 @@ import * as React from "react";
 import type { DataGridFeatures } from "@/lib/data-grid-features";
 
 import { useWindowSize } from "@/hooks/use-window-size";
-import { getFilterFn } from "@/lib/data-grid-filters";
 import { DataGrid } from "@/registry/bases/radix/components/data-grid/data-grid";
 import { DataGridFilterMenu } from "@/registry/bases/radix/components/data-grid/data-grid-filter-menu";
 import { getDataGridSelectColumn } from "@/registry/bases/radix/components/data-grid/data-grid-select-column";
@@ -19,31 +18,26 @@ import { fakeServer, peopleConfig } from "../lib/fake-server";
 import { ServerControls } from "./server-controls";
 
 const columnHelper = createColumnHelper<DataGridFeatures, Person>();
-const filterFn = getFilterFn<Person>();
 const columns = columnHelper.columns([
   getDataGridSelectColumn<Person>({ enableRowMarkers: true, size: 64 }),
   columnHelper.accessor("name", {
     header: "Name",
     minSize: 180,
-    filterFn,
     meta: { label: "Name", variant: "text" },
   }),
   columnHelper.accessor("age", {
     header: "Age",
     minSize: 100,
-    filterFn,
     meta: { label: "Age", variant: "number" },
   }),
   columnHelper.accessor("email", {
     header: "Email",
     minSize: 240,
-    filterFn,
     meta: { label: "Email", variant: "text" },
   }),
   columnHelper.accessor("department", {
     header: "Department",
     minSize: 160,
-    filterFn,
     meta: {
       label: "Department",
       variant: "select",
@@ -53,25 +47,21 @@ const columns = columnHelper.columns([
   columnHelper.accessor("salary", {
     header: "Salary",
     minSize: 140,
-    filterFn,
     meta: { label: "Salary", variant: "number" },
   }),
   columnHelper.accessor("isActive", {
     header: "Active",
     minSize: 100,
-    filterFn,
     meta: { label: "Active", variant: "boolean" },
   }),
   columnHelper.accessor("startDate", {
     header: "Start date",
     minSize: 150,
-    filterFn,
     meta: { label: "Start date", variant: "date" },
   }),
   columnHelper.accessor("feedback", {
     header: "Feedback",
     minSize: 220,
-    filterFn,
     meta: { label: "Feedback", variant: "long-text" },
   }),
 ]);
@@ -79,10 +69,6 @@ const columns = columnHelper.columns([
 export function PeopleGrid() {
   const windowSize = useWindowSize({ defaultHeight: 760 });
   const [query, setQuery] = React.useState(peopleConfig.defaultQuery);
-  // A page that is still loading overwrites edits written to the query cache.
-  const [editedPeople, setEditedPeople] = React.useState(
-    new Map<string, Person>(),
-  );
   const people = useInfiniteQuery({
     queryKey: ["people", query],
     queryFn: ({ pageParam }) => fakeServer.fetchPeople(query, pageParam),
@@ -93,19 +79,17 @@ export function PeopleGrid() {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const data = React.useMemo(
-    () =>
-      people.data?.pages
-        .flatMap((page) => page.rows)
-        .map((person) => editedPeople.get(person.id) ?? person),
-    [people.data, editedPeople],
+    () => people.data?.pages.flatMap((page) => page.rows),
+    [people.data],
   );
 
   const { table, ...dataGridProps } = useDataGrid({
     data,
     columns,
     queryState: { config: peopleConfig, query, onQueryChange: setQuery },
-    isFetching: people.isFetching && !people.isFetchingNextPage,
-    error: people.isFetchNextPageError ? null : people.error,
+    isPlaceholderData: people.isPlaceholderData,
+    isFetching: people.isFetching,
+    error: people.error,
     onRetry: () => void people.refetch(),
     rowCount: people.data?.pages[0]?.rowCount,
     loadMoreRows: people.hasNextPage
@@ -114,16 +98,10 @@ export function PeopleGrid() {
     getRowId: (row) => row.id,
     enableSearch: true,
     enablePaste: true,
-    onDataChange: (rows, { changes }) => {
+    onDataChange: (_rows, { changes }) => {
       fakeServer.savePeople(changes);
-      const changedIds = new Set(changes.map((change) => change.rowId));
-      setEditedPeople((current) => {
-        const next = new Map(current);
-        for (const row of rows) {
-          if (changedIds.has(row.id)) next.set(row.id, row);
-        }
-        return next;
-      });
+      // An edit can move its row to another page, which shifts every offset.
+      void people.refetch();
     },
   });
 
