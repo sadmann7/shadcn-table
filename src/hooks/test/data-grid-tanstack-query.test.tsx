@@ -54,13 +54,11 @@ describe.each([
     vi.restoreAllMocks();
   });
 
-  async function renderGrid({
-    pageSize,
-    sortedCount,
-  }: {
-    pageSize: number;
-    sortedCount: number;
-  }) {
+  function renderGrid({
+    pageSize = 100,
+    sortedCount = 5,
+    structuralSharing = true,
+  } = {}) {
     const requests: string[] = [];
     const grid: {
       table?: ReturnType<typeof useDataGrid<Trick>>["table"];
@@ -71,7 +69,7 @@ describe.each([
       requests.push(`${isSorted ? "sorted" : "all"} ${offset}`);
       await new Promise((resolve) => setTimeout(resolve, 30));
       const count = isSorted ? sortedCount : 150;
-      const end = Math.min(offset + pageSize, count);
+      const end = Math.min(offset + (isSorted ? 100 : pageSize), count);
       return {
         rows: Array.from({ length: end - offset }, (_, index) => ({
           id: String(offset + index),
@@ -91,7 +89,7 @@ describe.each([
         getNextPageParam: (page) => page.nextOffset,
         placeholderData: keepPreviousData,
         staleTime: Number.POSITIVE_INFINITY,
-        structuralSharing: false,
+        structuralSharing,
       });
       const data = React.useMemo(
         () => tricks.data?.pages.flatMap((page) => page.rows),
@@ -118,17 +116,14 @@ describe.each([
         <Grid />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Trick 0")).toBeTruthy());
     const { table, refetch } = grid;
     if (!table || !refetch) throw new Error("The grid didn't render");
     return {
       requests,
       table,
       refetch,
-      sort: async (sorting: typeof byName) => {
-        act(() => table.setSorting(sorting));
-        await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
-      },
+      sort: (sorting: typeof byName) => act(() => table.setSorting(sorting)),
+      wait: () => act(() => new Promise((resolve) => setTimeout(resolve, 150))),
       scrollToEnd: () =>
         act(async () => {
           const dataGrid = screen.getByRole("grid");
@@ -138,31 +133,28 @@ describe.each([
     };
   }
 
-  it("asks for the next page of a cached query after a shorter sort", async () => {
-    const grid = await renderGrid({ pageSize: 100, sortedCount: 5 });
-    await grid.sort(byName);
-    await grid.sort([]);
-    await grid.scrollToEnd();
+  it.each([
+    ["with no more pages", 5],
+    ["with more pages", 150],
+  ])(
+    "asks for the next page of a cached query after a sort %s",
+    async (_, sortedCount) => {
+      const grid = renderGrid({ pageSize: 12, sortedCount });
+      grid.sort(byName);
+      await grid.wait();
+      expect(grid.requests).toEqual(["all 0", "sorted 0"]);
 
-    await waitFor(() =>
-      expect(grid.requests).toEqual(["all 0", "sorted 0", "all 100"]),
-    );
-  });
+      grid.sort([]);
+      await grid.wait();
 
-  it("asks for a page of the new sort, not the old one", async () => {
-    const grid = await renderGrid({ pageSize: 24, sortedCount: 30 });
-    const { requests } = grid;
-    await grid.sort(byName);
-    requests.length = 0;
-    await grid.sort([]);
-    await grid.scrollToEnd();
-    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-
-    expect(requests.every((request) => request.startsWith("all"))).toBe(true);
-  });
+      expect(grid.requests).toEqual(["all 0", "sorted 0", "all 12"]);
+      expect(grid.table.getRowModel().rows).toHaveLength(24);
+    },
+  );
 
   it("asks again for a page that a refetch canceled", async () => {
-    const grid = await renderGrid({ pageSize: 100, sortedCount: 5 });
+    const grid = renderGrid();
+    await grid.wait();
     await grid.scrollToEnd();
     await act(async () => void grid.refetch());
 
@@ -174,7 +166,8 @@ describe.each([
   });
 
   it("takes back an edit whose save failed once the rows are refetched", async () => {
-    const grid = await renderGrid({ pageSize: 100, sortedCount: 5 });
+    const grid = renderGrid({ structuralSharing: false });
+    await grid.wait();
     act(() => {
       grid.table.updateCells({
         rowId: "3",
