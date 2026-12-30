@@ -246,6 +246,7 @@ function useDataGrid<
     viewKey: string;
     rowsKey: string;
     hasMoreRows: boolean;
+    status: string;
     firstColumnId: string | undefined;
     lastColumnId: string | undefined;
   } | null>(null);
@@ -960,6 +961,7 @@ function useDataGrid<
       viewKey,
       rowsKey,
       hasMoreRows,
+      status: propsRef.current.status,
       firstColumnId,
       lastColumnId,
     };
@@ -976,7 +978,12 @@ function useDataGrid<
       getIsBuiltFromCheckedRows(cellSelection, derivedRanges);
     const isStretched = isFromCheckedRows
       ? !getIsSameRowOrder(previousView.rows, rows) || isEdgeColumnChanged
-      : (isNewQuery || previousView.viewKey !== viewKey) &&
+      : (isNewQuery ||
+          previousView.viewKey !== viewKey ||
+          (previousView.status === "refreshing" &&
+            previousView.rows.some(
+              ({ id }, index) => id !== rows[index]?.id,
+            ))) &&
         currentTable.getHasCellRangeSelection();
 
     if (previousRows !== rows) {
@@ -1773,6 +1780,17 @@ function useDataGrid<
           event.stopPropagation();
 
           const nextSearchOpen = !currentTable.getSearchOpen();
+          if (
+            !nextSearchOpen &&
+            !isInSearchInput &&
+            currentTable.options.manualSearch
+          ) {
+            dataGridElement
+              .closest('[data-slot="data-grid-wrapper"]')
+              ?.querySelector<HTMLInputElement>('[role="search"] input')
+              ?.focus();
+            return;
+          }
           if (nextSearchOpen) currentTable.openSearch();
           else currentTable.closeSearch();
 

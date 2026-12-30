@@ -53,6 +53,13 @@ const byNameDesc: typeof config.defaultQuery.sorting = [
   { id: "name", desc: true },
 ];
 
+const firstNames = {
+  anchorRowId: "2",
+  anchorColumnId: "name",
+  focusRowId: "5",
+  focusColumnId: "name",
+};
+
 interface Server {
   data: Trick[] | undefined;
   isFetching?: boolean;
@@ -724,14 +731,7 @@ describe.each([
         ...tricks.filter((_, index) => index % 2 === 0),
       ];
       if (change === "sort") act(() => grid.table.setSorting(byNameDesc));
-      act(() =>
-        grid.table.selectCellRange({
-          anchorRowId: "2",
-          anchorColumnId: "name",
-          focusRowId: "5",
-          focusColumnId: "name",
-        }),
-      );
+      act(() => grid.table.selectCellRange(firstNames));
       if (change === "search") grid.setQuery({ globalFilter: "vert" });
       expect(grid.table.getSelectedCells()).toHaveLength(4);
 
@@ -795,5 +795,66 @@ describe.each([
     dataGrid.scrollTop = 900;
     grid.respond({ data: cachedTricks.map((trick) => ({ ...trick })) });
     expect(dataGrid.scrollTop).toBe(900);
+  });
+
+  it("covers no other rows when the old rows change while a sort loads", () => {
+    const grid = renderGrid();
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({
+      data: tricks.filter((trick) => trick.id !== "30"),
+      isFetching: true,
+    });
+    act(() => grid.table.selectCellRange(firstNames));
+
+    grid.respond({
+      data: [
+        ...tricks.filter((_, index) => index % 2),
+        ...tricks.filter((_, index) => index % 2 === 0),
+      ],
+    });
+    expect(grid.table.getSelectedCells().length).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps a selected range when a page the app counts as fetching arrives", () => {
+    const grid = renderGrid({ data: tricks.slice(0, 20), isFetching: true });
+    act(() => grid.table.selectCellRange(firstNames));
+
+    grid.respond({ data: tricks });
+    expect(grid.table.getSelectedCells()).toHaveLength(4);
+  });
+
+  it("leaves focus alone when it mounts with a search in Strict Mode", async () => {
+    const query = { ...config.defaultQuery, globalFilter: "Trick" };
+    function Grid() {
+      const dataGrid = useDataGrid({
+        data: tricks,
+        columns,
+        getRowId: (row) => row.id,
+        enableSearch: true,
+        queryState: { config, query, onQueryChange: () => {} },
+      });
+      return <DataGrid {...dataGrid} />;
+    }
+    render(
+      <React.StrictMode>
+        <Grid />
+      </React.StrictMode>,
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+
+    expect(screen.getByRole("search")).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("focuses a search box the query opened with Ctrl+F", async () => {
+    const grid = renderGrid();
+    grid.setQuery({ globalFilter: "Trick 4" });
+    grid.focus("3");
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "f", ctrlKey: true });
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Find in table" }),
+    );
+    expect(grid.onQueryChange).not.toHaveBeenCalled();
   });
 });
