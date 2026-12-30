@@ -2,8 +2,6 @@
 
 import type { ReactTable, RowData } from "@tanstack/react-table";
 
-import { ownerDocument } from "@base-ui/utils/owner";
-import { activeElement } from "@base-ui/utils/shadowDom";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
@@ -85,6 +83,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
   const manualSearch = table.options.manualSearch;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
+  const isOpenedByQueryRef = React.useRef(false);
   const [hasQuery, setHasQuery] = React.useState(searchQuery.length > 0);
   const [isTyping, setIsTyping] = React.useState(false);
   const [prevSearchOpen, setPrevSearchOpen] = React.useState(searchOpen);
@@ -103,6 +102,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
 
   React.useEffect(() => {
     if (searchOpen) {
+      if (isOpenedByQueryRef.current) return;
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
@@ -110,6 +110,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
     }
 
     isComposingRef.current = false;
+    isOpenedByQueryRef.current = false;
     if (manualSearch) debouncedSearch.cancel();
   }, [searchOpen, manualSearch, debouncedSearch]);
 
@@ -130,12 +131,15 @@ function DataGridSearchContentImpl<TData extends RowData>({
 
   React.useEffect(() => {
     if (!manualSearch) return;
-    if (searchQuery && !table.getSearchOpen()) table.openSearch();
+    if (searchQuery && !table.getSearchOpen()) {
+      isOpenedByQueryRef.current = true;
+      table.openSearch();
+    }
     const input = inputRef.current;
-    if (!input || activeElement(ownerDocument(input)) === input) return;
-    input.value = searchQuery;
+    if (!input || isTyping || isComposingRef.current) return;
+    if (input.value !== searchQuery) input.value = searchQuery;
     setHasQuery(searchQuery.length > 0);
-  }, [manualSearch, searchQuery, table]);
+  }, [manualSearch, searchQuery, isTyping, table]);
 
   function onQueryChange(query: string) {
     setHasQuery(query.length > 0);

@@ -102,7 +102,7 @@ const dataGrid = useDataGrid({
 - Leave \`data\` undefined until the first rows arrive, and the grid shows a skeleton. Keep the previous rows during later loads, as \`keepPreviousData\` does.
 - Pass \`isFetching\` whenever rows are loading. Without it the grid can't always tell a new query's rows from other changes. After a sort, filter or search it may then scroll to the top late or not at all, or not go to the first match, and it never dims the old rows or says "Searching…".
 - If you build \`data\` from the response, wrap it in \`useMemo\`. A new array on every render works, but makes a large grid slower.
-- Pass \`getRowId\`. An edited row then stays in place until focus leaves it, and an open editor stays open whatever rows arrive.
+- \`queryState\` requires \`getRowId\`. It keeps an edited row in place until focus leaves it, and an open editor open whatever rows arrive.
 - The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
 - The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.

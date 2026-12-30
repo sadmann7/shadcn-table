@@ -43,7 +43,6 @@ import {
   type DataTableFeatures,
   dataTableFeatures,
 } from "@/lib/data-table-features";
-import { getColumnFiltersKey } from "@/lib/data-table-parsers";
 import {
   asFilterItems,
   DEFAULT_PAGE_SIZE_OPTIONS,
@@ -119,11 +118,6 @@ interface ControlledQueryProps<
 interface SettledRows {
   data: unknown;
   queryKey: string;
-}
-
-interface FiltersDraft {
-  filters: ColumnFiltersState;
-  queryFiltersKey: string;
 }
 
 type UseDataTableProps<
@@ -204,17 +198,14 @@ function useDataTable<
     pendingQuery,
     isAwaitingAnswer,
     isAwaitingSend,
+    filtersDraft,
+    updateFiltersDraft,
     getLatestQuery,
     updateQuery,
   } = usePendingQuery({ queryState, isFetching });
 
-  const latestFiltersRef = React.useRef<ColumnFiltersState | null>(null);
   const movedFromRef = React.useRef<string | null>(null);
   const settledRowsRef = React.useRef<SettledRows | null>(null);
-
-  React.useLayoutEffect(() => {
-    latestFiltersRef.current = null;
-  });
 
   const hasError = error !== undefined && error !== null;
   const isRequesting = isFetching || (isManual && isAwaitingAnswer);
@@ -231,15 +222,7 @@ function useDataTable<
     [page, perPage],
   );
 
-  const queryFilters = query?.filters ?? [];
-  const queryFiltersKey = getColumnFiltersKey(queryFilters);
-  const [filtersDraft, setFiltersDraft] = React.useState<FiltersDraft | null>(
-    null,
-  );
-  const columnFilters =
-    filtersDraft?.queryFiltersKey === queryFiltersKey
-      ? filtersDraft.filters
-      : queryFilters;
+  const columnFilters = filtersDraft ?? query?.filters ?? [];
 
   function changeQuery(
     current: DataTableQuery,
@@ -295,16 +278,14 @@ function useDataTable<
     }
 
     function onColumnFiltersChange(updater: Updater<ColumnFiltersState>) {
-      const filters = functionalUpdate(
+      const activeFilters = updateFiltersDraft(
         updater,
-        latestFiltersRef.current ?? columnFilters,
+        columnFilters,
+        (filters) =>
+          getActiveFilters(asFilterItems(filters)).filter((filter) =>
+            Object.hasOwn(filterVariants, filter.id),
+          ),
       );
-      latestFiltersRef.current = filters;
-      const activeFilters = getActiveFilters(asFilterItems(filters)).filter(
-        (filter) => Object.hasOwn(filterVariants, filter.id),
-      );
-      const nextFiltersKey = getColumnFiltersKey(activeFilters);
-      setFiltersDraft({ filters, queryFiltersKey: nextFiltersKey });
 
       const latestFilters = getLatestQuery(current).filters;
       const changedIds = getChangedFilterIds(latestFilters, activeFilters);

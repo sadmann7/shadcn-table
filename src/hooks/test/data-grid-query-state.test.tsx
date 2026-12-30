@@ -4,6 +4,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -712,5 +713,87 @@ describe.each([
     });
 
     expect(grid.getRowIds()).toHaveLength(10);
+  });
+
+  it.each(["sort", "search"])(
+    "covers no other rows when a %s lands on a selected range",
+    (change) => {
+      const grid = renderGrid();
+      const shuffledTricks = [
+        ...tricks.filter((_, index) => index % 2),
+        ...tricks.filter((_, index) => index % 2 === 0),
+      ];
+      if (change === "sort") act(() => grid.table.setSorting(byNameDesc));
+      act(() =>
+        grid.table.selectCellRange({
+          anchorRowId: "2",
+          anchorColumnId: "name",
+          focusRowId: "5",
+          focusColumnId: "name",
+        }),
+      );
+      if (change === "search") grid.setQuery({ globalFilter: "vert" });
+      expect(grid.table.getSelectedCells()).toHaveLength(4);
+
+      grid.respond({ data: shuffledTricks });
+      expect(grid.table.getSelectedCells().length).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it("requires getRowId with a query", () => {
+    const query = config.defaultQuery;
+    const queryState = { config, query, onQueryChange: () => {} };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      renderHook(() => useDataGrid({ data: tricks, columns, queryState })),
+    ).toThrow("getRowId");
+  });
+
+  it("leaves focus where it is when the query gets a search", async () => {
+    const grid = renderGrid();
+    const outside = screen.getByRole("button", { name: "Outside" });
+    act(() => outside.focus());
+    grid.setQuery({ globalFilter: "Trick 4" });
+    grid.respond({ data: tricks.slice(39) });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(document.activeElement).toBe(outside);
+
+    act(() => grid.table.closeSearch());
+    act(() => grid.table.openSearch());
+    const input = screen.getByRole("textbox", { name: "Find in table" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
+  it("shows a search changed outside the grid while its box has focus", async () => {
+    const grid = renderGrid();
+    act(() => grid.table.openSearch());
+    const input = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Find in table",
+    });
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "Trick 4" } });
+    grid.setQuery({ page: 2 });
+    expect(input.value).toBe("Trick 4");
+    await waitFor(() => expect(grid.onQueryChange).toHaveBeenCalled());
+
+    grid.setQuery({ globalFilter: "" });
+    expect(input.value).toBe("");
+  });
+
+  it("starts at the top once when a cached sort keeps the first row", () => {
+    const grid = renderGrid();
+    const dataGrid = screen.getByRole("grid");
+    const cachedTricks = [
+      ...tricks.slice(0, 1),
+      ...reversedTricks.slice(0, 49),
+    ];
+    dataGrid.scrollTop = 900;
+    act(() => grid.table.setSorting(byNameDesc));
+    grid.respond({ data: cachedTricks, isFetching: true });
+    expect(dataGrid.scrollTop).toBe(0);
+
+    dataGrid.scrollTop = 900;
+    grid.respond({ data: cachedTricks.map((trick) => ({ ...trick })) });
+    expect(dataGrid.scrollTop).toBe(900);
   });
 });

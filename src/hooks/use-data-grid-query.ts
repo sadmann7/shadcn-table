@@ -1,4 +1,3 @@
-import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -23,12 +22,6 @@ import {
   type DataTableQueryState,
   getResolvedConfig,
 } from "@/lib/data-table-config";
-import { getColumnFiltersKey } from "@/lib/data-table-parsers";
-
-interface FiltersDraft {
-  filters: ColumnFiltersState;
-  queryFiltersKey: string;
-}
 
 interface UseDataGridQueryOptions<
   TData extends RowData,
@@ -59,6 +52,9 @@ export function useDataGridQuery<
     query,
     isAwaitingAnswer,
     isAwaitingSend,
+    queryFiltersKey,
+    filtersDraft,
+    updateFiltersDraft,
     getLatestQuery,
     updateQuery,
   } = usePendingQuery({ queryState, isFetching });
@@ -77,20 +73,8 @@ export function useDataGridQuery<
     [columnsProp, resolved],
   );
 
-  const queryFilters = query?.filters;
-  const queryFiltersKey = getColumnFiltersKey(queryFilters ?? []);
-  const [filtersDraft, setFiltersDraft] = React.useState<FiltersDraft | null>(
-    null,
-  );
-  const latestFiltersRef = React.useRef<ColumnFiltersState | null>(null);
-  useIsoLayoutEffect(() => {
-    latestFiltersRef.current = null;
-  });
   const columnFilters = React.useMemo(
-    () =>
-      filtersDraft?.queryFiltersKey === queryFiltersKey
-        ? filtersDraft.filters
-        : toGridFilters(queryFilters ?? []),
+    () => filtersDraft ?? toGridFilters(query?.filters ?? []),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the key covers what the filters hold
     [filtersDraft, queryFiltersKey],
   );
@@ -137,17 +121,10 @@ export function useDataGridQuery<
         });
       },
       onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) => {
-        const filters = functionalUpdate(
-          updater,
-          latestFiltersRef.current ?? columnFilters,
+        const filters = updateFiltersDraft(updater, columnFilters, (filters) =>
+          toTableFilters(filters, filterVariants),
         );
-        latestFiltersRef.current = filters;
-        const nextFilters = toTableFilters(filters, filterVariants);
-        setFiltersDraft({
-          filters,
-          queryFiltersKey: getColumnFiltersKey(nextFilters),
-        });
-        updateQuery(query, { filters: nextFilters });
+        updateQuery(query, { filters });
       },
       ...(manualSearch && {
         onSearchQueryChange: (updater: Updater<string>) => {

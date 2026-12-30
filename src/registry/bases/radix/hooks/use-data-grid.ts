@@ -146,6 +146,9 @@ function useDataGrid<
   ...gridProps
 }: UseDataGridProps<TData, TConfig>) {
   const hasError = gridProps.error !== undefined && gridProps.error !== null;
+  if (queryState && !gridProps.getRowId) {
+    throw new Error("useDataGrid needs getRowId when you pass queryState.");
+  }
   const query = useDataGridQuery({
     queryState,
     columns: columnsProp,
@@ -960,7 +963,7 @@ function useDataGrid<
       getIsBuiltFromCheckedRows(cellSelection, derivedRanges);
     const isStretched = isFromCheckedRows
       ? !getIsSameRowOrder(previousView.rows, rows) || isEdgeColumnChanged
-      : previousView.viewKey !== viewKey &&
+      : (isNewQuery || previousView.viewKey !== viewKey) &&
         currentTable.getHasCellRangeSelection();
 
     if (previousRows !== rows) {

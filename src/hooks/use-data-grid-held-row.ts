@@ -71,7 +71,7 @@ export function useDataGridHeldRow<TData extends RowData>({
     isChanged &&
     data !== undefined &&
     !pendingData &&
-    getFirstRowId(data) !== getFirstRowId(shown.data);
+    !getIsSameOrder(data, shown.data);
   const isAnswer =
     shown.fetchedKey === rowsKey ||
     (isChanged &&
@@ -177,22 +177,21 @@ export function useDataGridHeldRow<TData extends RowData>({
   }
 
   function getIsContinued(rows: Rows<TData>, previousRows: Rows<TData>) {
-    if (!rows || !previousRows || !getRowId) return false;
     return (
-      previousRows.some((previousRow, index) => previousRow === rows[index]) &&
-      previousRows.every((previousRow, index) => {
-        const row = rows[index];
-        return (
-          row !== undefined &&
-          getRowId(row, index) === getRowId(previousRow, index)
-        );
-      })
+      !!previousRows?.some((row, index) => row === rows?.[index]) &&
+      getIsSameOrder(rows, previousRows)
     );
   }
 
-  function getFirstRowId(rows: Rows<TData>) {
-    const row = rows?.[0];
-    return row !== undefined && getRowId ? getRowId(row, 0) : row;
+  function getIsSameOrder(rows: Rows<TData>, previousRows: Rows<TData>) {
+    if (!rows || !previousRows || !getRowId) return false;
+    return previousRows.every((previousRow, index) => {
+      const row = rows[index];
+      return (
+        row !== undefined &&
+        getRowId(row, index) === getRowId(previousRow, index)
+      );
+    });
   }
 
   function getRowIndex(rows: Rows<TData>, rowId: string) {

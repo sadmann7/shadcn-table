@@ -1,3 +1,8 @@
+import {
+  type ColumnFiltersState,
+  functionalUpdate,
+  type Updater,
+} from "@tanstack/react-table";
 import * as React from "react";
 
 import type {
@@ -22,6 +27,11 @@ interface PendingQuery {
   isSent: boolean;
   isAnswered: boolean;
   answer: Promise<unknown> | null;
+}
+
+interface FiltersDraft {
+  filters: ColumnFiltersState;
+  queryFiltersKey: string;
 }
 
 interface QueryChangeKind {
@@ -62,7 +72,13 @@ function usePendingQuery<TConfig extends AnyDataTableConfig>({
   const isAwaitingSend = pendingQuery !== null && typingQuery !== null;
   const query: DataTableQuery | undefined = pendingQuery ?? queryProp;
 
+  const queryFiltersKey = getColumnFiltersKey(query?.filters ?? []);
+  const [draft, setDraft] = React.useState<FiltersDraft | null>(null);
+  const filtersDraft =
+    draft?.queryFiltersKey === queryFiltersKey ? draft.filters : null;
+
   const latestPendingRef = React.useRef<PendingQuery | null>(null);
+  const latestFiltersRef = React.useRef<ColumnFiltersState | null>(null);
 
   function sendPending(
     pending: PendingQuery,
@@ -92,6 +108,7 @@ function usePendingQuery<TConfig extends AnyDataTableConfig>({
   React.useLayoutEffect(() => {
     syncRef.current = { sendPending, activePending };
     latestPendingRef.current = null;
+    latestFiltersRef.current = null;
   });
 
   React.useEffect(() => {
@@ -136,6 +153,21 @@ function usePendingQuery<TConfig extends AnyDataTableConfig>({
     return latestPendingRef.current?.query ?? current;
   }
 
+  function updateFiltersDraft(
+    updater: Updater<ColumnFiltersState>,
+    columnFilters: ColumnFiltersState,
+    getQueryFilters: (filters: ColumnFiltersState) => ColumnFilterItem[],
+  ) {
+    const filters = functionalUpdate(
+      updater,
+      latestFiltersRef.current ?? columnFilters,
+    );
+    latestFiltersRef.current = filters;
+    const queryFilters = getQueryFilters(filters);
+    setDraft({ filters, queryFiltersKey: getColumnFiltersKey(queryFilters) });
+    return queryFilters;
+  }
+
   function updateQuery(
     current: DataTableQuery,
     patch: Partial<DataTableQuery>,
@@ -175,6 +207,9 @@ function usePendingQuery<TConfig extends AnyDataTableConfig>({
     pendingQuery,
     isAwaitingAnswer,
     isAwaitingSend,
+    queryFiltersKey,
+    filtersDraft,
+    updateFiltersDraft,
     getLatestQuery,
     updateQuery,
   };
