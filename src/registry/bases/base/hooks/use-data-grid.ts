@@ -111,17 +111,23 @@ interface EditSession {
   newValue?: unknown;
 }
 
-interface UseDataGridProps<
-  TData extends RowData,
-  TConfig extends AnyDataTableConfig = AnyDataTableConfig<TData>,
-> extends Omit<
+type QueryStateKey = "sorting" | "columnFilters";
+
+type QueryOptionKey =
+  | "getRowId"
+  | "state"
+  | "initialState"
+  | "manualSorting"
+  | "manualFiltering"
+  | "onSortingChange"
+  | "onColumnFiltersChange";
+
+interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features" | "data" | "status" | "manualSearch"
+  "features" | "data" | "status" | "manualSearch" | "filterVariants"
 > {
   data: readonly TData[] | undefined;
-  queryState?: DataTableQueryState<TConfig> & {
-    config: DataTableConfigRow<NoInfer<TData>>;
-  };
+  queryState?: undefined;
   isPlaceholderData?: boolean;
   isFetching?: boolean;
   overscan?: number;
@@ -129,6 +135,22 @@ interface UseDataGridProps<
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onFocusedCellChange?: (cell: CellPosition | null) => void;
   messages?: Partial<DataGridMessages>;
+}
+
+interface UseDataGridQueryProps<
+  TData extends RowData,
+  TConfig extends AnyDataTableConfig,
+> extends Omit<UseDataGridProps<TData>, "queryState" | QueryOptionKey> {
+  queryState: DataTableQueryState<TConfig> & {
+    config: DataTableConfigRow<NoInfer<TData>>;
+  };
+  getRowId: NonNullable<TableOptions<DataGridFeatures, TData>["getRowId"]>;
+  state?: Omit<Partial<TableState<DataGridFeatures>>, QueryStateKey>;
+  initialState?: Omit<Partial<TableState<DataGridFeatures>>, QueryStateKey>;
+  manualSorting?: never;
+  manualFiltering?: never;
+  onSortingChange?: never;
+  onColumnFiltersChange?: never;
 }
 
 function useDataGrid<
@@ -146,7 +168,7 @@ function useDataGrid<
   onFocusedCellChange,
   messages,
   ...gridProps
-}: UseDataGridProps<TData, TConfig>) {
+}: UseDataGridProps<TData> | UseDataGridQueryProps<TData, TConfig>) {
   const hasError = gridProps.error !== undefined && gridProps.error !== null;
   const isFetching =
     isFetchingProp ??
@@ -2782,4 +2804,4 @@ function toastSilently(message: string) {
   toast.success(React.createElement("span", { "aria-hidden": true }, message));
 }
 
-export { useDataGrid, type UseDataGridProps };
+export { useDataGrid, type UseDataGridProps, type UseDataGridQueryProps };
