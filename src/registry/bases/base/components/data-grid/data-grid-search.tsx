@@ -7,6 +7,7 @@ import { activeElement } from "@base-ui/utils/shadowDom";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { DataGridStatus } from "@/lib/data-grid-types";
 
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { Button } from "@/registry/bases/base/ui/button";
@@ -29,10 +30,7 @@ export function DataGridSearch<TData extends RowData>({
         matchCount: table.getSearchMatches().length,
         rowCount: table.getRowModel().rows.length,
         hasMoreRows: !!table.options.loadMoreRows,
-        isSearching:
-          !!table.options.manualSearch && table.options.status === "refreshing",
-        isFailed:
-          !!table.options.manualSearch && table.options.status === "error",
+        status: table.options.status,
       })}
     >
       {(searchState) => (
@@ -51,8 +49,7 @@ interface DataGridSearchContentProps<
   matchCount: number;
   rowCount: number;
   hasMoreRows: boolean;
-  isSearching: boolean;
-  isFailed: boolean;
+  status: DataGridStatus | undefined;
 }
 
 const DataGridSearchContent = React.memo(
@@ -68,8 +65,7 @@ const DataGridSearchContent = React.memo(
       prev.matchCount === next.matchCount &&
       prev.rowCount === next.rowCount &&
       prev.hasMoreRows === next.hasMoreRows &&
-      prev.isSearching === next.isSearching &&
-      prev.isFailed === next.isFailed &&
+      prev.status === next.status &&
       (!next.table.options.manualSearch ||
         prev.searchQuery === next.searchQuery)
     );
@@ -84,8 +80,7 @@ function DataGridSearchContentImpl<TData extends RowData>({
   matchCount,
   rowCount,
   hasMoreRows,
-  isSearching,
-  isFailed,
+  status,
 }: DataGridSearchContentProps<TData>) {
   const manualSearch = table.options.manualSearch;
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -273,9 +268,9 @@ function DataGridSearchContentImpl<TData extends RowData>({
         role="status"
         className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
       >
-        {hasQuery && (isSearching || (manualSearch && isTyping)) ? (
+        {hasQuery && manualSearch && (isTyping || status === "refreshing") ? (
           <span>Searching…</span>
-        ) : hasQuery && isFailed ? (
+        ) : hasQuery && manualSearch && status === "error" ? (
           <span>Couldn't search</span>
         ) : matchCount > 0 ? (
           <span>{`${matchIndex + 1} of ${matchCount}${manualSearch && hasMoreRows ? "+" : ""}${loadedRowsText}`}</span>
