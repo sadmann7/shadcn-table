@@ -431,7 +431,7 @@ describe.each([
       grid.respond({
         data: [
           ...tricks.filter(({ id }) => id !== "5"),
-          { id: "5", name: "Z" },
+          { id: "5", name: "Z", notes: "" },
         ],
       });
       fireEvent.keyDown(screen.getByRole("grid"), { key: "Delete" });
