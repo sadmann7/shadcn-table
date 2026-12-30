@@ -295,36 +295,49 @@ describe.each([
     );
   });
 
-  it("keeps an edited row in place until focus leaves it", () => {
+  it("follows an edited row to its new place", () => {
     const grid = renderGrid();
     grid.focus("3");
     grid.edit("3", "Zebra");
-    const [first, second, third, ...rest] = tricks;
-    if (!first || !second || !third) throw new Error("Rows are missing");
 
-    grid.respond({
-      data: [first, second, ...rest, { ...third, name: "Zebra" }],
-    });
-    expect(grid.getRowIds()[2]).toBe("3");
+    grid.respond({ data: reversedTricks });
+    expect(grid.getRowIds()[47]).toBe("3");
+    expect(grid.getFocusedRowId()).toBe("3");
 
-    act(() => grid.table.setFocusedCell("1", "name"));
-    expect(grid.getRowIds().at(-1)).toBe("3");
-    expect(grid.getFocusedRowId()).toBe("1");
+    pressKey("Delete");
+    act(() => grid.table.commitCellUpdates());
+    expect(grid.onDataChange.mock.lastCall?.[1].changes).toEqual([
+      expect.objectContaining({ rowId: "3", newValue: "" }),
+    ]);
   });
 
-  it("lets an edited row go when the app has no copy of it to update", () => {
-    const grid = renderGrid();
-    grid.focus("3");
-    grid.edit("3", "Zebra");
-    grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
-    grid.edit("3", "Zebra crossing");
+  it.each(["refetch", "sort"])(
+    "edits no other row once a %s removes the focused one",
+    async (change) => {
+      const grid = renderGrid();
+      const readText = vi
+        .spyOn(navigator.clipboard, "readText")
+        .mockResolvedValue("Pasted");
+      grid.focus("3");
+      grid.edit("3", "Zebra");
+      if (change === "sort") act(() => grid.table.setSorting(byNameDesc));
+      grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
+      expect(grid.onDataChange).toHaveBeenCalledOnce();
 
-    act(() => grid.table.setFocusedCell("1", "name"));
+      expect(document.activeElement).toBe(screen.getByRole("grid"));
+      for (const key of ["a", "Enter", "Delete", "F2"]) pressKey(key);
+      pressKey("v", { ctrlKey: true });
+      await act(async () => grid.table.undo());
+      act(() => grid.table.commitCellUpdates());
 
-    expect(grid.getRowIds()).toEqual(
-      tricks.filter((trick) => trick.id !== "3").map((trick) => trick.id),
-    );
-  });
+      expect(readText).not.toHaveBeenCalled();
+      expect(grid.table.getEditingCell()).toBeNull();
+      expect(grid.onDataChange).toHaveBeenCalledOnce();
+
+      pressKey("ArrowDown");
+      expect(grid.getFocusedRowId()).toBeDefined();
+    },
+  );
 
   it("reports an edit made just before its row goes away", () => {
     const grid = renderGrid();
@@ -339,10 +352,11 @@ describe.each([
       grid.table.setFocusedCell("20", "name");
     });
 
-    expect(grid.getRowIds()).not.toContain("3");
     expect(grid.onDataChange.mock.lastCall?.[1].changes).toEqual([
       expect.objectContaining({ rowId: "3", newValue: "Last words" }),
     ]);
+    grid.respond({ data: tricks.slice(9) });
+    expect(grid.getRowIds()).not.toContain("3");
   });
 
   it("keeps the rows when loading others fails", () => {
@@ -353,7 +367,7 @@ describe.each([
     expect(grid.getRowIds()).toHaveLength(tricks.length);
   });
 
-  it("lets a deleted row go right after an edit", () => {
+  it("moves focus to the next row when a person deletes one", () => {
     const grid = renderGrid();
     grid.focus("3");
     grid.edit("3", "Zebra");
@@ -362,6 +376,7 @@ describe.each([
     grid.respond({ data: tricks.filter((trick) => trick.id !== "3") });
 
     expect(grid.getRowIds()).not.toContain("3");
+    expect(grid.getFocusedRowId()).toBe("4");
   });
 
   it("moves a focused row that wasn't edited", () => {
@@ -387,7 +402,7 @@ describe.each([
     expect(grid.getRowIds()[2]).toBe("3");
   });
 
-  it("starts at the first row when a new sort replaces the rows", () => {
+  it("starts at the top when a new sort replaces the rows", () => {
     const grid = renderGrid();
     grid.focus("30");
     screen.getByRole("grid").scrollTop = 900;
@@ -397,7 +412,7 @@ describe.each([
       data: tricks.map((trick) => ({ ...trick, id: `new-${trick.id}` })),
     });
 
-    expect(grid.getFocusedRowId()).toBe("new-1");
+    expect(grid.getFocusedRowId()).toBeUndefined();
     expect(screen.getByRole("grid").scrollTop).toBe(0);
   });
 
@@ -453,7 +468,6 @@ describe.each([
     grid.respond({ data: reversedTricks.slice(0, 10) });
 
     expect(dataGrid.scrollTop).toBe(0);
-    expect(grid.getFocusedRowId()).toBe("50");
   });
 
   it("waits for the answer when an old row changes first", () => {
@@ -470,18 +484,6 @@ describe.each([
 
     grid.respond({ data: reversedTricks });
     expect(dataGrid.scrollTop).toBe(0);
-  });
-
-  it("keeps an edited row that leaves the old rows while a sort waits", () => {
-    const grid = renderGrid();
-    grid.focus("1");
-    grid.edit("1", "Zebra");
-    grid.respond({ data: tricks });
-
-    act(() => grid.table.setSorting(byNameDesc));
-    grid.respond({ data: tricks.slice(1), isPlaceholderData: true });
-
-    expect(grid.getRowIds()[0]).toBe("1");
   });
 
   describe.each([
@@ -510,21 +512,6 @@ describe.each([
       grid.respond({ data: reversedTricks, buildData, isCopied: true });
 
       expect(grid.getRowIds()[0]).toBe("50");
-    });
-
-    it("keeps an edited row in place until focus leaves the grid", () => {
-      const grid = renderGrid({ data: tricks, buildData });
-      grid.focus("3");
-      grid.edit("3", "Zebra");
-
-      grid.respond({
-        data: tricks.filter((trick) => trick.id !== "3"),
-        buildData,
-      });
-      expect(grid.getRowIds()[2]).toBe("3");
-
-      act(() => screen.getByRole("button", { name: "Outside" }).focus());
-      expect(grid.getRowIds()).not.toContain("3");
     });
 
     it("keeps an open editor and its text when rows arrive", () => {
@@ -877,12 +864,15 @@ describe.each([
 
   it("reads no rows on a render that changes none without a query", () => {
     let readCount = 0;
-    const data = new Proxy([...tricks.slice(0, 49), { ...tricks[49]! }], {
-      get: (rows, key, receiver) => {
-        readCount++;
-        return Reflect.get(rows, key, receiver);
+    const data = new Proxy(
+      [...tricks.slice(0, 49), { ...tricks[49] } as Trick],
+      {
+        get: (rows, key, receiver) => {
+          readCount++;
+          return Reflect.get(rows, key, receiver);
+        },
       },
-    });
+    );
     const { rerender } = renderHook(
       (data: Trick[]) =>
         useDataGrid({ data, columns, getRowId: (row) => row.id }),
@@ -912,3 +902,7 @@ describe.each([
     },
   );
 });
+
+function pressKey(key: string, init: KeyboardEventInit = {}) {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+}

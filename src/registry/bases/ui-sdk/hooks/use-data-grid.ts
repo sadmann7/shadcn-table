@@ -177,8 +177,6 @@ function useDataGrid<
     from: readonly TData[] | undefined;
     to: TData[];
   } | null>(null);
-  const editedRowIdRef = React.useRef<string | null>(null);
-  const tableRef = React.useRef<Table<DataGridFeatures, TData>>(null);
   const {
     rows: shownData,
     rowsKey,
@@ -186,18 +184,13 @@ function useDataGrid<
   } = useDataGridHeldRow({
     isEnabled: queryState !== undefined,
     data: dataProp,
-    pendingData: pendingEdit?.to,
     rowsKey: query.rowsKey,
     isPlaceholderData,
     hasError,
     getRowId: gridProps.getRowId,
-    getActiveRow: () => {
-      const editingCell = tableRef.current?.getEditingCell();
-      const rowId = editingCell?.rowId ?? editedRowIdRef.current;
-      return rowId ? { rowId, isEditing: !!editingCell } : null;
-    },
   });
   const heldRowHandlersRef = useValueAsRef(heldRowHandlers);
+  const isServerRef = useValueAsRef(queryState !== undefined);
   if (pendingEdit && pendingEdit.from !== dataProp) setPendingEdit(null);
   const dataPropRef = useValueAsRef(dataProp);
   const data =
@@ -207,6 +200,7 @@ function useDataGrid<
   const contextDir = useDirection();
   const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
+  const tableRef = React.useRef<Table<DataGridFeatures, TData>>(null);
   const rowVirtualizerRef =
     React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const columnVirtualizerRef =
@@ -241,6 +235,7 @@ function useDataGrid<
   const derivedRangesRef = React.useRef<CellSelectionState | null>(null);
   const resetRangesRef = React.useRef<CellSelectionState | null>(null);
   const shownRowsRef = React.useRef<{ id: string }[]>([]);
+  const deletedRowIdsRef = React.useRef<string[]>([]);
   const hasFocusRef = React.useRef(false);
   const isUndoRedoSkipShownRef = React.useRef(false);
   const editSessionRef = React.useRef<EditSession | null>(null);
@@ -259,13 +254,13 @@ function useDataGrid<
         heldRowHandlersRef.current.getEditedRows(nextData),
         details,
       );
+      heldRowHandlersRef.current.updateHeldRow(nextData);
 
-      const { reason, changes } = details;
-      const focusedRowId = getFocusedCellPosition(
-        tableRef.current?.atoms.cellSelection.get() ?? [],
-      )?.rowId;
-      if (changes.some((change) => change.rowId === focusedRowId)) {
-        editedRowIdRef.current = focusedRowId ?? null;
+      const { reason, changes, removedRows } = details;
+      if (removedRows.length > 0) {
+        deletedRowIdsRef.current = removedRows.map(
+          (row, index) => propsRef.current.getRowId?.(row, index) ?? "",
+        );
       }
       const firstChange = changes[0];
       const lastChange = changes.at(-1);
@@ -332,15 +327,6 @@ function useDataGrid<
     },
     [dataPropRef, propsRef, messagesRef, heldRowHandlersRef],
   );
-
-  const leaveEditedRow = React.useCallback(() => {
-    editedRowIdRef.current = null;
-    const placeRow = heldRowHandlersRef.current.onRowLeave();
-    if (!placeRow) return;
-    tableRef.current?.commitCellUpdates();
-    editedRowIdRef.current = null;
-    setPendingEdit((edit) => edit && { ...edit, to: placeRow(edit.to) });
-  }, [heldRowHandlersRef]);
 
   const getRowIdAtDisplayIndex = React.useCallback(
     (displayIndex: number) =>
@@ -993,20 +979,30 @@ function useDataGrid<
         cellSelection.some((range) => remainingRanges.get(range) !== range)
       ) {
         const activeRange = cellSelection.at(-1);
-        let ranges = cellSelection.map(
-          (range) => remainingRanges.get(range) ?? range,
-        );
+        // Moving to another row here would send the next key to it.
+        const isActiveRowLost =
+          queryState &&
+          !isFromCheckedRows &&
+          activeRange &&
+          !rowsById[activeRange.anchorRowId] &&
+          !deletedRowIdsRef.current.includes(activeRange.anchorRowId);
+        let ranges = isActiveRowLost
+          ? []
+          : cellSelection.map((range) => remainingRanges.get(range) ?? range);
         resetRangesRef.current = ranges;
         currentTable.setCellSelection(ranges);
 
-        if (activeRange && !remainingRanges.get(activeRange)) {
+        if (
+          activeRange &&
+          !isActiveRowLost &&
+          !remainingRanges.get(activeRange)
+        ) {
           const { anchorRowId, anchorColumnId } = activeRange;
           const index = previousRows.findIndex(({ id }) => id === anchorRowId);
           const selectedCell = isFromCheckedRows
             ? undefined
             : currentTable.getSelectedCells()[0];
           const nextRow =
-            (isNewQuery ? rows[0] : undefined) ??
             previousRows.slice(index).find(({ id }) => rowsById[id]) ??
             previousRows
               .slice(0, index)
@@ -1204,7 +1200,6 @@ function useDataGrid<
 
       currentTable.clearSelection();
       focusCell(rowId, columnId);
-      editedRowIdRef.current = rowId;
     },
     [propsRef, focusCell],
   );
@@ -1937,10 +1932,7 @@ function useDataGrid<
       if (!(target instanceof Element)) return;
       if (getIsInPopover(target, dataGridRef.current)) return;
       hasFocusRef.current = contains(dataGridRef.current, target);
-      if (!hasFocusRef.current) {
-        if (!tableRef.current?.getEditingCell()) leaveEditedRow();
-        return;
-      }
+      if (!hasFocusRef.current) return;
       if (tableRef.current) setLastUsedGrid(tableRef.current);
 
       const columnId =
@@ -1954,7 +1946,7 @@ function useDataGrid<
     hasFocusRef.current = contains(dataGridRef.current, activeElement(doc));
     doc.addEventListener("focusin", onFocusIn);
     return () => doc.removeEventListener("focusin", onFocusIn);
-  }, [leaveEditedRow]);
+  }, []);
 
   React.useEffect(() => {
     const container = dataGridRef.current;
@@ -2002,7 +1994,6 @@ function useDataGrid<
       const ranges = table.atoms.cellSelection.get();
       const focusedCell = getFocusedCellPosition(ranges);
       if (focusedCell) lastFocusedCellRef.current = focusedCell;
-      if (focusedCell?.rowId !== editedRowIdRef.current) leaveEditedRow();
       const edgeCell = getSelectionEdgePosition(ranges);
       const focusKey = focusedCell
         ? getCellKey(focusedCell.rowId, focusedCell.columnId)
@@ -2056,13 +2047,18 @@ function useDataGrid<
         editingCell?.rowId === prevEditingCell?.rowId &&
         editingCell?.columnId === prevEditingCell?.columnId;
       prevEditingCell = editingCell;
+      if (isServerRef.current && !isSameCell) {
+        if (wasEditing) table.commitCellUpdates();
+        const row = editingCell && table.getRow(editingCell.rowId);
+        heldRowHandlersRef.current.setHeldRow(
+          row && { rowId: row.id, index: row.index, original: row.original },
+        );
+      }
       if (editingCell && !isSameCell) {
         revealCell(editingCell, { shouldFocus: false, shouldScroll: true });
       }
       if (!wasEditing || editingCell) return;
 
-      if (hasFocusRef.current) heldRowHandlersRef.current.onEditorClose();
-      else leaveEditedRow();
       const focusedCell = getFocusedCellPosition(
         table.atoms.cellSelection.get(),
       );
@@ -2094,7 +2090,7 @@ function useDataGrid<
     focusCellElement,
     onFocusedCellChangeRef,
     heldRowHandlersRef,
-    leaveEditedRow,
+    isServerRef,
   ]);
 
   const { pasteDialog: pasteDialogAtom, cellSelection: cellSelectionAtom } =

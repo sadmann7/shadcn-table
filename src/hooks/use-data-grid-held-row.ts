@@ -2,180 +2,91 @@ import type { RowData } from "@tanstack/react-table";
 
 import * as React from "react";
 
-const MAX_PASS_COUNT = 5;
-
 type Rows<TData> = readonly TData[] | undefined;
 
-interface ActiveRow {
+interface HeldRow<TData> {
   rowId: string;
-  isEditing: boolean;
-}
-
-interface HeldRow<TData> extends ActiveRow {
   index: number;
   original: TData;
-}
-
-interface ShownRows<TData> {
-  data: Rows<TData>;
-  rows: Rows<TData>;
-  rowsKey: string;
-  heldRow: HeldRow<TData> | null;
-  passCount: number;
 }
 
 interface UseDataGridHeldRowOptions<TData> {
   isEnabled: boolean;
   data: Rows<TData>;
-  pendingData: Rows<TData>;
   rowsKey: string;
   isPlaceholderData: boolean;
   hasError: boolean;
   getRowId: ((row: TData, index: number) => string) | undefined;
-  getActiveRow: () => ActiveRow | null;
 }
 
 export function useDataGridHeldRow<TData extends RowData>({
   isEnabled,
   data,
-  pendingData,
   rowsKey,
   isPlaceholderData,
   hasError,
   getRowId,
-  getActiveRow,
 }: UseDataGridHeldRowOptions<TData>) {
-  const [shown, setShown] = React.useState<ShownRows<TData>>({
-    data: isEnabled ? data : undefined,
-    rows: isEnabled ? data : undefined,
-    rowsKey,
-    heldRow: null,
-    passCount: 0,
-  });
-  const committedRef = React.useRef(shown);
-  React.useInsertionEffect(() => {
-    committedRef.current = shown;
-  });
+  const [shownRowsKey, setShownRowsKey] = React.useState(rowsKey);
+  const isAnswer = !isEnabled || (!isPlaceholderData && data !== undefined);
+  if (isAnswer && shownRowsKey !== rowsKey) setShownRowsKey(rowsKey);
 
-  // oxlint-disable-next-line react/refs -- rows built during render are new in every pass, which would never end
-  const passCount = shown === committedRef.current ? 0 : shown.passCount;
-  const isChanged =
-    isEnabled &&
-    passCount < MAX_PASS_COUNT &&
-    !getIsSameRows(data, shown.data);
-  const isNewQuery =
-    isEnabled &&
-    !isPlaceholderData &&
-    data !== undefined &&
-    rowsKey !== shown.rowsKey;
-  if (isChanged || isNewQuery) {
-    const activeRow = getRowId ? getActiveRow() : null;
-    // A failed load keeps the rows, and so does an editor left open.
-    if (data !== undefined || !(hasError || activeRow?.isEditing)) {
-      const isHeld = activeRow?.isEditing || !isNewQuery;
-      const rows = pendingData ?? shown.rows;
-      const index = activeRow ? getRowIndex(rows, activeRow.rowId) : -1;
-      const original = rows?.[index];
-      setShown(
-        getShownRows({
-          data,
-          rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
-          heldRow:
-            activeRow && isHeld && original !== undefined
-              ? { ...activeRow, index, original }
-              : null,
-          passCount: passCount + 1,
-        }),
-      );
+  const [heldRow, setHeldRow] = React.useState<HeldRow<TData> | null>(null);
+  const lastRowsRef = React.useRef<Rows<TData>>(undefined);
+  // A failed load keeps the rows, and so does an open editor.
+  const isKept = isEnabled && (hasError || heldRow !== null);
+  // oxlint-disable-next-line react/refs -- arrays built during render would never settle in state
+  const currentRows = data ?? (isKept ? lastRowsRef.current : undefined);
+
+  const rows = React.useMemo(() => {
+    if (!currentRows || !heldRow) return currentRows;
+    const { rowId, index, original } = heldRow;
+    const rowIndex = getRowIndex(currentRows, rowId);
+    if (rowIndex === index && currentRows[index] === original) {
+      return currentRows;
     }
+    const placedRows = currentRows.filter((_, index) => index !== rowIndex);
+    placedRows.splice(index, 0, original);
+    return placedRows;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- an inline getRowId is new on every render
+  }, [currentRows, heldRow]);
+
+  React.useInsertionEffect(() => {
+    if (isEnabled) lastRowsRef.current = rows;
+  });
+
+  function updateHeldRow(rows: TData[]) {
+    setHeldRow((current) => {
+      const original = current && rows[getRowIndex(rows, current.rowId)];
+      return original ? { ...current, original } : current;
+    });
   }
 
-  function onEditorClose() {
-    if (!committedRef.current.heldRow?.isEditing) return;
-    setShown((current) =>
-      current.heldRow
-        ? getShownRows({
-            ...current,
-            heldRow: { ...current.heldRow, isEditing: false },
-            passCount: 0,
-          })
-        : current,
-    );
-  }
-
-  function onRowLeave() {
-    const { heldRow } = committedRef.current;
-    if (!heldRow) return null;
-    setShown((current) =>
-      getShownRows({ ...current, heldRow: null, passCount: 0 }),
-    );
-    const { rowId } = heldRow;
-    const index = getRowIndex(shown.data, rowId);
-    return (rows: TData[]) =>
-      placeRow(rows, rowId, index, rows[getRowIndex(rows, rowId)]);
-  }
-
-  // An open editor keeps its old row, which mustn't overwrite newer values.
+  // The held row is the one from before the edit, so it mustn't overwrite newer values.
   function getEditedRows(rows: TData[]) {
-    const { heldRow, data } = committedRef.current;
-    if (!heldRow?.isEditing) return rows;
-    const { rowId } = heldRow;
+    if (!heldRow) return rows;
+    const { rowId, original } = heldRow;
     const newRow = data?.[getRowIndex(data, rowId)];
-    if (newRow === undefined || newRow === heldRow.original) return rows;
-    const original = heldRow.original as Record<string, unknown>;
+    if (newRow === undefined || newRow === original) return rows;
+    const previousValues = original as Record<string, unknown>;
     return rows.map((row, index) => {
       if (getRowId?.(row, index) !== rowId) return row;
       const edits = Object.entries(row).filter(
-        ([key, value]) => !Object.is(value, original[key]),
+        ([key, value]) => !Object.is(value, previousValues[key]),
       );
       return Object.assign({}, newRow, Object.fromEntries(edits));
     });
   }
 
-  function getShownRows({
-    data,
-    heldRow,
-    ...current
-  }: Omit<ShownRows<TData>, "rows">): ShownRows<TData> {
-    if (!data || !heldRow) return { ...current, data, heldRow, rows: data };
-    const { rowId, index, original, isEditing } = heldRow;
-    const dataIndex = getRowIndex(data, rowId);
-    const row = isEditing ? original : (data[dataIndex] ?? original);
-    const isInPlace = dataIndex === index && data[index] === row;
-    const rows = isInPlace ? data : placeRow(data, rowId, index, row);
-    return { ...current, data, heldRow, rows };
-  }
-
-  function placeRow(
-    rows: readonly TData[],
-    rowId: string,
-    index: number,
-    row: TData | undefined,
-  ) {
-    const rowIndex = getRowIndex(rows, rowId);
-    const placedRows = rows.filter((_, index) => index !== rowIndex);
-    if (index !== -1 && row !== undefined) placedRows.splice(index, 0, row);
-    return placedRows;
-  }
-
-  function getRowIndex(rows: Rows<TData>, rowId: string) {
-    if (!rows || !getRowId) return -1;
-    return rows.findIndex((row, index) => getRowId(row, index) === rowId);
+  function getRowIndex(rows: readonly TData[], rowId: string) {
+    return rows.findIndex((row, index) => getRowId?.(row, index) === rowId);
   }
 
   return {
-    rows: isEnabled ? shown.rows : data,
-    rowsKey: isEnabled ? shown.rowsKey : rowsKey,
-    onEditorClose,
-    onRowLeave,
+    rows,
+    rowsKey: shownRowsKey,
+    setHeldRow,
+    updateHeldRow,
     getEditedRows,
   };
-}
-
-function getIsSameRows<TData>(rows: Rows<TData>, previousRows: Rows<TData>) {
-  return (
-    rows === previousRows ||
-    (rows?.length === previousRows?.length &&
-      !!rows?.every((row, index) => row === previousRows?.[index]))
-  );
 }
