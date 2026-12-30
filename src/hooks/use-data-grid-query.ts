@@ -143,7 +143,7 @@ export function useDataGridQuery<
   return {
     columns,
     options: getQueryOptions(),
-    rowsKey: query ? getRowsKey(query) : "",
+    rowsKey: queryState ? getRowsKey(queryState.query) : "",
     isRequesting: isFetching || isAwaitingAnswer,
     isAwaitingSend,
   };

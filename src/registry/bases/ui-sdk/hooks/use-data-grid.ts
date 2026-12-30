@@ -122,6 +122,7 @@ interface UseDataGridProps<
   queryState?: DataTableQueryState<TConfig> & {
     config: DataTableConfigRow<NoInfer<TData>>;
   };
+  isPlaceholderData?: boolean;
   isFetching?: boolean;
   overscan?: number;
   autoFocus?: boolean | Partial<CellPosition>;
@@ -137,7 +138,8 @@ function useDataGrid<
   data: dataProp,
   columns: columnsProp,
   queryState,
-  isFetching = queryState?.isPending ?? false,
+  isPlaceholderData = queryState?.isPending ?? false,
+  isFetching: isFetchingProp,
   overscan = OVERSCAN,
   dir: dirProp,
   onEscapeKeyDown,
@@ -146,6 +148,9 @@ function useDataGrid<
   ...gridProps
 }: UseDataGridProps<TData, TConfig>) {
   const hasError = gridProps.error !== undefined && gridProps.error !== null;
+  const isFetching =
+    isFetchingProp ??
+    (queryState?.isPending || (isPlaceholderData && !hasError));
   if (queryState && !gridProps.getRowId) {
     throw new Error("useDataGrid needs getRowId when you pass queryState.");
   }
@@ -183,8 +188,7 @@ function useDataGrid<
     data: dataProp,
     pendingData: pendingEdit?.to,
     rowsKey: query.rowsKey,
-    isFetching,
-    isSettled: !query.isRequesting && !query.isAwaitingSend,
+    isPlaceholderData,
     hasError,
     getRowId: gridProps.getRowId,
     getActiveRow: () => {

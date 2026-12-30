@@ -63,6 +63,7 @@ const firstNames = {
 interface Server {
   data: Trick[] | undefined;
   isFetching?: boolean;
+  isPlaceholderData?: boolean;
   error?: Error | null;
   buildData?: (data: Trick[]) => Trick[];
   isCopied?: boolean;
@@ -119,7 +120,11 @@ describe.each([
           onQueryChange: (next) => {
             onQueryChange(next);
             setQuery(next);
-            setServer((current) => ({ ...current, isFetching: true }));
+            setServer((current) => ({
+              ...current,
+              isFetching: true,
+              isPlaceholderData: true,
+            }));
           },
         },
       });
@@ -156,7 +161,13 @@ describe.each([
       onDataChange,
       onRetry,
       respond: (server: Server) =>
-        act(() => grid.respond?.({ isFetching: false, ...server })),
+        act(() =>
+          grid.respond?.({
+            isFetching: false,
+            isPlaceholderData: false,
+            ...server,
+          }),
+        ),
       setQuery: (patch: Partial<typeof config.defaultQuery>) =>
         act(() => grid.setQuery?.(patch)),
       setIsHidden: (isHidden: boolean) =>
@@ -453,7 +464,7 @@ describe.each([
     act(() => grid.table.setSorting(byNameDesc));
     grid.respond({
       data: tricks.map((trick) => ({ ...trick, notes: "" })),
-      isFetching: true,
+      isPlaceholderData: true,
     });
     expect(dataGrid.scrollTop).toBe(900);
 
@@ -468,7 +479,7 @@ describe.each([
     grid.respond({ data: tricks });
 
     act(() => grid.table.setSorting(byNameDesc));
-    grid.respond({ data: tricks.slice(1), isFetching: true });
+    grid.respond({ data: tricks.slice(1), isPlaceholderData: true });
 
     expect(grid.getRowIds()[0]).toBe("1");
   });
@@ -542,7 +553,12 @@ describe.each([
       dataGrid.scrollTop = 900;
 
       act(() => grid.table.setSorting(byNameDesc));
-      grid.respond({ data: tricks, buildData, error: new Error("Down") });
+      grid.respond({
+        data: tricks,
+        buildData,
+        isPlaceholderData: true,
+        error: new Error("Down"),
+      });
 
       expect(dataGrid.scrollTop).toBe(900);
     });
@@ -632,19 +648,16 @@ describe.each([
     expect(dataGrid.scrollTop).toBe(900);
   });
 
-  it("waits for the rows of an app that doesn't say it's loading", async () => {
+  it("goes to the top on a sort when the app doesn't say its rows are old", () => {
     const grid = renderGrid();
     const dataGrid = screen.getByRole("grid");
-    grid.focus("3");
-    grid.edit("3", "Zebra");
     dataGrid.scrollTop = 900;
     grid.setQuery({ sorting: byNameDesc });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(dataGrid.scrollTop).toBe(900);
-
-    grid.respond({ data: reversedTricks });
     expect(dataGrid.scrollTop).toBe(0);
-    expect(grid.getRowIds()[47]).toBe("3");
+
+    dataGrid.scrollTop = 900;
+    grid.respond({ data: reversedTricks });
+    expect(dataGrid.scrollTop).toBe(900);
   });
 
   it("waits for the answer when a deleted first row is still in the data", () => {
@@ -655,7 +668,7 @@ describe.each([
     act(() => grid.table.deleteRows(["1"]));
     grid.respond({
       data: tricks.map((trick) => ({ ...trick })),
-      isFetching: true,
+      isPlaceholderData: true,
     });
     expect(dataGrid.scrollTop).toBe(900);
 
@@ -668,10 +681,14 @@ describe.each([
     const dataGrid = screen.getByRole("grid");
     dataGrid.scrollTop = 900;
     act(() => grid.table.setSorting(byNameDesc));
-    grid.respond({ data: tricks, error: new Error("Down") });
+    grid.respond({
+      data: tricks,
+      isPlaceholderData: true,
+      error: new Error("Down"),
+    });
 
     grid.setQuery({ sorting: [{ id: "notes", desc: true }] });
-    grid.respond({ data: tricks });
+    grid.respond({ data: tricks, isPlaceholderData: true });
     expect(dataGrid.scrollTop).toBe(900);
 
     grid.respond({ data: reversedTricks });
@@ -732,8 +749,8 @@ describe.each([
       ];
       if (change === "sort") act(() => grid.table.setSorting(byNameDesc));
       act(() => grid.table.selectCellRange(firstNames));
-      if (change === "search") grid.setQuery({ globalFilter: "vert" });
       expect(grid.table.getSelectedCells()).toHaveLength(4);
+      if (change === "search") grid.setQuery({ globalFilter: "vert" });
 
       grid.respond({ data: shuffledTricks });
       expect(grid.table.getSelectedCells().length).toBeLessThanOrEqual(1);
@@ -857,4 +874,41 @@ describe.each([
     );
     expect(grid.onQueryChange).not.toHaveBeenCalled();
   });
+
+  it("reads no rows on a render that changes none without a query", () => {
+    let readCount = 0;
+    const data = new Proxy([...tricks.slice(0, 49), { ...tricks[49]! }], {
+      get: (rows, key, receiver) => {
+        readCount++;
+        return Reflect.get(rows, key, receiver);
+      },
+    });
+    const { rerender } = renderHook(
+      (data: Trick[]) =>
+        useDataGrid({ data, columns, getRowId: (row) => row.id }),
+      { initialProps: tricks },
+    );
+    rerender(data);
+    readCount = 0;
+    rerender(data);
+
+    expect(readCount).toBe(0);
+  });
+
+  it.each([0, 1])(
+    "keeps its place when cached rows refresh after a search with %s results",
+    (count) => {
+      const grid = renderGrid();
+      const dataGrid = screen.getByRole("grid");
+      grid.setQuery({ globalFilter: "Trick 1" });
+      grid.respond({ data: tricks.slice(0, count) });
+      grid.setQuery({ globalFilter: "" });
+      grid.respond({ data: tricks, isFetching: true });
+
+      dataGrid.scrollTop = 900;
+      grid.respond({ data: tricks });
+
+      expect(dataGrid.scrollTop).toBe(900);
+    },
+  );
 });

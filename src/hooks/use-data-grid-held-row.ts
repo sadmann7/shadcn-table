@@ -20,7 +20,6 @@ interface ShownRows<TData> {
   data: Rows<TData>;
   rows: Rows<TData>;
   rowsKey: string;
-  fetchedKey: string | null;
   heldRow: HeldRow<TData> | null;
   passCount: number;
 }
@@ -30,8 +29,7 @@ interface UseDataGridHeldRowOptions<TData> {
   data: Rows<TData>;
   pendingData: Rows<TData>;
   rowsKey: string;
-  isFetching: boolean;
-  isSettled: boolean;
+  isPlaceholderData: boolean;
   hasError: boolean;
   getRowId: ((row: TData, index: number) => string) | undefined;
   getActiveRow: () => ActiveRow | null;
@@ -42,17 +40,15 @@ export function useDataGridHeldRow<TData extends RowData>({
   data,
   pendingData,
   rowsKey,
-  isFetching,
-  isSettled,
+  isPlaceholderData,
   hasError,
   getRowId,
   getActiveRow,
 }: UseDataGridHeldRowOptions<TData>) {
   const [shown, setShown] = React.useState<ShownRows<TData>>({
-    data,
-    rows: data,
+    data: isEnabled ? data : undefined,
+    rows: isEnabled ? data : undefined,
     rowsKey,
-    fetchedKey: null,
     heldRow: null,
     passCount: 0,
   });
@@ -64,30 +60,19 @@ export function useDataGridHeldRow<TData extends RowData>({
   // oxlint-disable-next-line react/refs -- rows built during render are new in every pass, which would never end
   const passCount = shown === committedRef.current ? 0 : shown.passCount;
   const isChanged =
-    passCount < MAX_PASS_COUNT && !getIsSameRows(data, shown.data);
-  const isNewKey = rowsKey !== shown.rowsKey;
-  // Cached rows can show long before their refresh ends.
-  const isReplaced =
-    isChanged &&
-    data !== undefined &&
-    !pendingData &&
-    !getIsSameOrder(data, shown.data);
-  const isAnswer =
-    shown.fetchedKey === rowsKey ||
-    (isChanged &&
-      !getIsContinued(data, shown.data) &&
-      !getIsContinued(data, pendingData));
+    isEnabled &&
+    passCount < MAX_PASS_COUNT &&
+    !getIsSameRows(data, shown.data);
   const isNewQuery =
-    isNewKey && (isReplaced || (isSettled && !hasError && isAnswer));
-  const fetchedKey =
-    isNewKey && !isNewQuery && (shown.fetchedKey === rowsKey || isFetching)
-      ? rowsKey
-      : null;
-  if (isEnabled && (isChanged || isNewQuery)) {
+    isEnabled &&
+    !isPlaceholderData &&
+    data !== undefined &&
+    rowsKey !== shown.rowsKey;
+  if (isChanged || isNewQuery) {
     const activeRow = getRowId ? getActiveRow() : null;
     // A failed load keeps the rows, and so does an editor left open.
     if (data !== undefined || !(hasError || activeRow?.isEditing)) {
-      const isHeld = activeRow?.isEditing || !isNewQuery || !isSettled;
+      const isHeld = activeRow?.isEditing || !isNewQuery;
       const rows = pendingData ?? shown.rows;
       const index = activeRow ? getRowIndex(rows, activeRow.rowId) : -1;
       const original = rows?.[index];
@@ -95,7 +80,6 @@ export function useDataGridHeldRow<TData extends RowData>({
         getShownRows({
           data,
           rowsKey: isNewQuery ? rowsKey : shown.rowsKey,
-          fetchedKey,
           heldRow:
             activeRow && isHeld && original !== undefined
               ? { ...activeRow, index, original }
@@ -104,8 +88,6 @@ export function useDataGridHeldRow<TData extends RowData>({
         }),
       );
     }
-  } else if (isEnabled && fetchedKey !== shown.fetchedKey) {
-    setShown({ ...shown, fetchedKey });
   }
 
   function onEditorClose() {
@@ -176,24 +158,6 @@ export function useDataGridHeldRow<TData extends RowData>({
     return placedRows;
   }
 
-  function getIsContinued(rows: Rows<TData>, previousRows: Rows<TData>) {
-    return (
-      !!previousRows?.some((row, index) => row === rows?.[index]) &&
-      getIsSameOrder(rows, previousRows)
-    );
-  }
-
-  function getIsSameOrder(rows: Rows<TData>, previousRows: Rows<TData>) {
-    if (!rows || !previousRows || !getRowId) return false;
-    return previousRows.every((previousRow, index) => {
-      const row = rows[index];
-      return (
-        row !== undefined &&
-        getRowId(row, index) === getRowId(previousRow, index)
-      );
-    });
-  }
-
   function getRowIndex(rows: Rows<TData>, rowId: string) {
     if (!rows || !getRowId) return -1;
     return rows.findIndex((row, index) => getRowId(row, index) === rowId);
@@ -201,7 +165,7 @@ export function useDataGridHeldRow<TData extends RowData>({
 
   return {
     rows: isEnabled ? shown.rows : data,
-    rowsKey: shown.rowsKey,
+    rowsKey: isEnabled ? shown.rowsKey : rowsKey,
     onEditorClose,
     onRowLeave,
     getEditedRows,
