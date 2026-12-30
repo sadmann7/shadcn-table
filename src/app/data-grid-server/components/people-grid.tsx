@@ -1,6 +1,10 @@
 "use client";
 
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { createColumnHelper } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -69,6 +73,7 @@ const columns = columnHelper.columns([
 export function PeopleGrid() {
   const windowSize = useWindowSize({ defaultHeight: 760 });
   const [query, setQuery] = React.useState(peopleConfig.defaultQuery);
+  const queryClient = useQueryClient();
   const people = useInfiniteQuery({
     queryKey: ["people", query],
     queryFn: ({ pageParam }) => fakeServer.fetchPeople(query, pageParam),
@@ -77,7 +82,6 @@ export function PeopleGrid() {
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
-    structuralSharing: false,
   });
   const data = React.useMemo(
     () => people.data?.pages.flatMap((page) => page.rows),
@@ -102,7 +106,7 @@ export function PeopleGrid() {
     onDataChange: (_rows, { changes }) => {
       fakeServer.savePeople(changes);
       // An edit can move its row to another page, which shifts every offset.
-      void people.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["people"] });
     },
   });
 

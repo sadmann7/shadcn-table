@@ -170,7 +170,6 @@ const tasks = useInfiniteQuery({
   initialPageParam: 0,
   getNextPageParam: (page) => page.nextOffset,
   placeholderData: keepPreviousData,
-  structuralSharing: false,
 });
 const data = React.useMemo(
   () => tasks.data?.pages.flatMap((page) => page.rows),
@@ -204,16 +203,20 @@ const dataGrid = useDataGrid({
 Save each change on the server, then load the pages again before the next one:
 
 \`\`\`tsx
+const queryClient = useQueryClient();
+
 async function onDataChange(_rows: Task[], { changes }: DataChangeDetails<Task>) {
   try {
     await saveTasks(changes);
   } finally {
-    await tasks.refetch();
+    await queryClient.invalidateQueries({ queryKey: ["tasks"] });
   }
 }
 \`\`\`
 
-With offset pages, an edit to a sorted or filtered column can move its row to another page, and so can adding or deleting a row. Every row after it then has a different offset, so the next page repeats one row and skips another. The grid shows the edit until the pages arrive, dims the rows meanwhile, and asks for no more pages. The grid drops the edit when \`data\` becomes a new array. TanStack Query returns the old array when a refetch changes nothing, as after a failed save, so set \`structuralSharing: false\` on the query or the unsaved value stays.
+With offset pages, an edit to a sorted or filtered column can move its row to another page, and so can adding or deleting a row. Every row after it then has a different offset, so the next page repeats one row and skips another. Invalidate every cached query, not only the one on screen, or going back to an earlier sort or search shows the old value.
+
+The grid shows the edit until the next load ends. That can be a page that was already on its way, so the old value can come back for a moment until the refetch ends. If a save fails, the refetch takes the edit back. Pass \`isFetching\` for this: without it an unsaved value can stay, and so can the old value of a saved one when a page load cancels the refetch.
 
 ### With a server action
 

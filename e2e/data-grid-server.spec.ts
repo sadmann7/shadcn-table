@@ -95,6 +95,32 @@ test("a renamed row shows once when the next page loads", async ({ page }) => {
   await expect(name).not.toHaveText("Alek Prohaska");
 });
 
+test("an edited search result keeps its value after the search closes", async ({
+  page,
+}) => {
+  await setDelay(page, 0);
+  const grid = page.getByRole("grid", { name: "People" });
+  const name = bodyRow(page, 1).locator('[aria-colindex="2"]');
+  const age = bodyRow(page, 1).locator('[aria-colindex="3"]');
+  const firstName = await name.innerText();
+  await name.click();
+  await page.keyboard.press("ControlOrMeta+F");
+  const search = page.getByRole("textbox", { name: "Find in table" });
+  await search.fill(firstName);
+  await expect(grid).not.toHaveAttribute("aria-rowcount", "12001");
+
+  await age.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("77");
+  await page.keyboard.press("Enter");
+  await expect(age).toHaveText("77");
+  await search.press("Escape");
+
+  await expect(grid).toHaveAttribute("aria-rowcount", "12001");
+  await expect(name).toHaveText(firstName);
+  await expect(age).toHaveText("77");
+});
+
 function bodyRow(page: Page, rowNumber: number) {
   return page.locator(
     `[role=row][aria-rowindex="${rowNumber + 1}"]:has([aria-colindex])`,

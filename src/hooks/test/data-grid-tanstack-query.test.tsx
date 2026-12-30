@@ -57,7 +57,7 @@ describe.each([
   function renderGrid({
     pageSize = 100,
     sortedCount = 5,
-    structuralSharing = true,
+    stuckRequest = "",
   } = {}) {
     const requests: string[] = [];
     const grid: {
@@ -66,7 +66,10 @@ describe.each([
     } = {};
 
     async function fetchPage(isSorted: boolean, offset: number) {
-      requests.push(`${isSorted ? "sorted" : "all"} ${offset}`);
+      const request = `${isSorted ? "sorted" : "all"} ${offset}`;
+      const isStuck = request === stuckRequest && !requests.includes(request);
+      requests.push(request);
+      if (isStuck) await new Promise(() => {});
       await new Promise((resolve) => setTimeout(resolve, 30));
       const count = isSorted ? sortedCount : 150;
       const end = Math.min(offset + (isSorted ? 100 : pageSize), count);
@@ -89,7 +92,6 @@ describe.each([
         getNextPageParam: (page) => page.nextOffset,
         placeholderData: keepPreviousData,
         staleTime: Number.POSITIVE_INFINITY,
-        structuralSharing,
       });
       const data = React.useMemo(
         () => tricks.data?.pages.flatMap((page) => page.rows),
@@ -153,7 +155,7 @@ describe.each([
   );
 
   it("asks again for a page that a refetch canceled", async () => {
-    const grid = renderGrid();
+    const grid = renderGrid({ stuckRequest: "all 100" });
     await grid.wait();
     await grid.scrollToEnd();
     await act(async () => void grid.refetch());
@@ -166,7 +168,7 @@ describe.each([
   });
 
   it("takes back an edit whose save failed once the rows are refetched", async () => {
-    const grid = renderGrid({ structuralSharing: false });
+    const grid = renderGrid();
     await grid.wait();
     act(() => {
       grid.table.updateCells({
