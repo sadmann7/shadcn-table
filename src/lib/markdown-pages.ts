@@ -104,6 +104,7 @@ const dataGrid = useDataGrid({
 - \`queryState\` requires \`getRowId\`. It keeps an edited row in place until focus leaves it, and an open editor open whatever rows arrive.
 - The config lists the columns people can sort, and those with a \`variant\` can be filtered. \`queryState\` takes over the grid's sorting and filters, so \`onSortingChange\` and \`onColumnFiltersChange\` aren't called.
 - With \`enableGlobalFilter\` in the config, the grid's search runs on the server too and arrives as \`globalFilter\`. Without it, search looks through the rows in the grid.
+- Trim the search text on the server, not in \`onQueryChange\`. The search box shows the text in the query, so trimming it there removes a space while someone types.
 - The filter menu sends two operators the data table's menus don't have, \`startsWith\` and \`endsWith\`. Handle both in the server's filters.
 
 ${LINKS}`,
