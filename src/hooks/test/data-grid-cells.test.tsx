@@ -275,6 +275,145 @@ describe.each(bases)("DataGrid cells ($name)", (base) => {
     vi.restoreAllMocks();
   });
 
+  describe("row spanning", () => {
+    it("spans adjacent equal values, skips covered cells and follows data changes", () => {
+      const rows = skaters.map((row, index) => ({
+        ...row,
+        name: index < 2 ? "Shared name" : row.name,
+      }));
+      const spanColumns = columns.map((column) =>
+        column.id === "name"
+          ? { ...column, meta: { ...column.meta, rowSpanKey: () => "group" } }
+          : column,
+      );
+      const { getCell, focus, table, rerenderRows, rerenderColumns } =
+        renderDataGrid({
+          data: rows,
+          columns: spanColumns,
+        });
+
+      expect(getCell("1", "name").getAttribute("aria-rowspan")).toBe("2");
+      expect(() => getCell("2", "name")).toThrow("No cell 2/name");
+      focus("2", "name");
+      expect(table.getFocusedCell()?.row.id).toBe("1");
+      expect(getCell("1", "name").hasAttribute("data-focused")).toBe(true);
+      press(getCell("1", "name"), "ArrowDown");
+      expect(table.getFocusedCell()?.row.id).toBe("3");
+      press(getCell("3", "name"), "ArrowUp");
+      expect(table.getFocusedCell()?.row.id).toBe("1");
+
+      rerenderRows(
+        rows.map((row) =>
+          row.id === "2" ? { ...row, name: "Separate" } : row,
+        ),
+      );
+      expect(getCell("1", "name").hasAttribute("aria-rowspan")).toBe(false);
+      expect(getCell("2", "name").textContent).toBe("Separate");
+      focus("2", "name");
+      rerenderRows(rows);
+      expect(table.getFocusedCell()?.row.id).toBe("1");
+      rerenderColumns(
+        spanColumns.map((column) =>
+          column.id === "name"
+            ? {
+                ...column,
+                meta: {
+                  ...column.meta,
+                  rowSpanKey: (row: unknown) => (row as Skater).id,
+                },
+              }
+            : column,
+        ),
+      );
+      expect(getCell("1", "name").hasAttribute("aria-rowspan")).toBe(false);
+      expect(getCell("2", "name").textContent).toBe("Shared name");
+    });
+
+    it("keeps inline edits on the anchor and treats one span as one search result", () => {
+      const rows = skaters.map((row, index) => ({
+        ...row,
+        name: index < 2 ? "Shared name" : row.name,
+      }));
+      const spanColumns = columns.map((column) =>
+        column.id === "name"
+          ? { ...column, meta: { ...column.meta, rowSpanKey: () => "group" } }
+          : column,
+      );
+      const { getCell, getValue, focus, table } = renderDataGrid({
+        data: rows,
+        columns: spanColumns,
+        enableSearch: true,
+      });
+
+      act(() => table.setSearchQuery("Shared name"));
+      expect(table.getSearchMatches()).toEqual([
+        { rowId: "1", columnId: "name" },
+      ]);
+      act(() => table.setSearchQuery(""));
+      focus("1", "name");
+      expect(table.clearCells([{ rowId: "1", columnId: "name" }])).toBe(0);
+      expect(getValue("1", "name")).toBe("Shared name");
+      act(() => table.setEditingCell({ rowId: "2", columnId: "name" }));
+      expect(table.getEditingCell()?.rowId).toBe("1");
+      act(() => table.setEditingCell(null));
+      press(getCell("1", "name"), "Enter");
+      const editable = getEditable(getCell("1", "name"));
+      typeText(editable, "Separate");
+      press(editable, "Enter");
+      expect(getValue("1", "name")).toBe("Separate");
+      expect(getValue("2", "name")).toBe("Shared name");
+      expect(getCell("1", "name").hasAttribute("aria-rowspan")).toBe(false);
+      expect(getCell("2", "name").textContent).toBe("Shared name");
+    });
+
+    it("copies a span but does not cut or paste through it", async () => {
+      const rows = skaters.map((row, index) => ({
+        ...row,
+        name: index < 2 ? "Shared name" : row.name,
+      }));
+      const spanColumns = columns.map((column) =>
+        column.id === "name"
+          ? { ...column, meta: { ...column.meta, rowSpanKey: () => "group" } }
+          : column,
+      );
+      const { getValue, focus, table } = renderDataGrid({
+        data: rows,
+        columns: spanColumns,
+      });
+      const descriptor = Object.getOwnPropertyDescriptor(
+        navigator,
+        "clipboard",
+      );
+      const clipboard = {
+        readText: vi.fn().mockResolvedValue("New name"),
+        writeText: vi.fn().mockResolvedValue(undefined),
+      };
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: clipboard,
+      });
+      try {
+        focus("1", "name");
+        await act(async () => table.copySelectedCells());
+        expect(clipboard.writeText).toHaveBeenCalledWith("Shared name");
+        clipboard.writeText.mockClear();
+        await act(async () => table.cutSelectedCells());
+        expect(clipboard.writeText).not.toHaveBeenCalled();
+        await act(async () => table.pasteCells());
+        expect(getValue("1", "name")).toBe("Shared name");
+        expect(getValue("2", "name")).toBe("Shared name");
+        clipboard.readText.mockResolvedValue("42");
+        focus("2", "age");
+        await act(async () => table.pasteCells());
+        expect(getValue("2", "age")).toBe(42);
+      } finally {
+        if (descriptor)
+          Object.defineProperty(navigator, "clipboard", descriptor);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
+    });
+  });
+
   describe("short text", () => {
     it("starts editing with the typed key", () => {
       const { getCell, focus, table } = renderDataGrid();

@@ -51,6 +51,11 @@ export const DataGridDataCell = React.memo(
     if (prev.readOnly !== next.readOnly) return false;
     if (prev.locale !== next.locale) return false;
     if (prev.rowHeight !== next.rowHeight) return false;
+    if (
+      prev.rowSpan !== next.rowSpan ||
+      prev.rowSpanHeight !== next.rowSpanHeight
+    )
+      return false;
     if (prev.width !== next.width) return false;
     if (prev.pinned !== next.pinned) return false;
     if (prev.pinnedOffset !== next.pinnedOffset) return false;
@@ -114,6 +119,7 @@ function DataGridDataCellImpl<TData extends RowData>({
 
   if (
     isPreview &&
+    !props.rowSpan &&
     !props.isFocused &&
     !props.isEditing &&
     !hasCustomCell &&

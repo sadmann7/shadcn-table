@@ -19,6 +19,7 @@ import { cn } from "cn";
 import * as React from "react";
 
 import type { DataGridFeatures } from "@/lib/data-grid-features";
+import type { RowSpanMap } from "@/lib/data-grid-row-spans";
 import type {
   CellError,
   CellPresence,
@@ -49,6 +50,7 @@ interface DataGridRowContextValue {
   headerRowCount: number;
   isRowSelectionEnabled: boolean;
   rowSize: number;
+  rowSpans: RowSpanMap;
   locale: string;
 }
 
@@ -87,11 +89,14 @@ function DataGridRowImpl<TData extends RowData>({
   "use no memo";
   const table = row.table;
   const rowIndex = virtualItem.index;
+  const { rowSpans } = useDataGridRowContext();
 
   return (
     <Subscribe
       source={table.store}
-      selector={(state) => selectRowState(table, state, row, rowIndex)}
+      selector={(state) =>
+        selectRowState(table, state, row, rowIndex, rowSpans)
+      }
     >
       {(rowState) => (
         <DataGridRowContent
@@ -111,6 +116,7 @@ interface RowState<TData extends RowData> {
   focusedColumnId: string | null;
   editingColumnId: string | null;
   cellSelectionKey: string;
+  selectedSpanColumns: string;
   searchMatchColumns: Set<string> | null;
   activeSearchColumnId: string | null;
   errorColumns: Map<string, CellError> | null;
@@ -123,6 +129,7 @@ function selectRowState<TData extends RowData>(
   state: TableState<DataGridFeatures>,
   row: Row<DataGridFeatures, TData>,
   rowIndex: number,
+  rowSpans: RowSpanMap,
 ): RowState<TData> {
   const rowId = row.id;
   const activeRange = state.cellSelection[state.cellSelection.length - 1];
@@ -134,6 +141,23 @@ function selectRowState<TData extends RowData>(
       : EMPTY_CELL_SELECTION_BOUNDS;
   const isRowSelected = !!state.rowSelection[rowId];
   const currentRow = table.getRowModel().rows[rowIndex];
+  const selectedSpanColumns: string[] = [];
+  if (cellSelectionBounds.length) {
+    for (const [columnId, spans] of rowSpans) {
+      const span = spans.get(rowIndex);
+      if (!span || span.start !== rowIndex) continue;
+      const cell = (currentRow ?? row)
+        .getVisibleCells()
+        .find((candidate) => candidate.column.id === columnId);
+      if (!cell) continue;
+      for (let index = span.start; index <= span.end; index++) {
+        if (getIsCellSelectedAt(cell, index)) {
+          selectedSpanColumns.push(columnId);
+          break;
+        }
+      }
+    }
+  }
 
   return {
     visibleCells: (currentRow?.id === rowId
@@ -148,6 +172,7 @@ function selectRowState<TData extends RowData>(
         : null,
     editingColumnId: editingCell?.rowId === rowId ? editingCell.columnId : null,
     cellSelectionKey: getRowCellSelectionKey(cellSelectionBounds, rowIndex),
+    selectedSpanColumns: JSON.stringify(selectedSpanColumns),
     searchMatchColumns: table.getSearchMatchesByRowId().get(rowId) ?? null,
     activeSearchColumnId:
       activeSearchMatch?.rowId === rowId ? activeSearchMatch.columnId : null,
@@ -183,6 +208,7 @@ function DataGridRowContent<TData extends RowData>({
     headerRowCount,
     isRowSelectionEnabled,
     rowSize,
+    rowSpans,
     locale,
   } = useDataGridRowContext();
   const virtualRowIndex = virtualItem.index;
@@ -192,6 +218,7 @@ function DataGridRowContent<TData extends RowData>({
     focusedColumnId,
     editingColumnId,
     cellSelectionKey,
+    selectedSpanColumns,
     searchMatchColumns,
     activeSearchColumnId,
     errorColumns,
@@ -199,6 +226,7 @@ function DataGridRowContent<TData extends RowData>({
     isRowSelected,
   } = rowState;
 
+  const selectedSpanIds: string[] = JSON.parse(selectedSpanColumns);
   const onRowChange = React.useCallback(
     (node: HTMLDivElement | null) => {
       if (node) {
@@ -249,7 +277,9 @@ function DataGridRowContent<TData extends RowData>({
         const isCellFocused = focusedColumnId === columnId;
         const isCellEditing = editingColumnId === columnId;
         const isCellSelected =
-          cellSelectionKey !== "" && getIsCellSelectedAt(cell, virtualRowIndex);
+          (cellSelectionKey !== "" &&
+            getIsCellSelectedAt(cell, virtualRowIndex)) ||
+          selectedSpanIds.includes(columnId);
         const isUtilityCell = !getIsDataColumn(cell.column);
 
         const isSearchMatch = searchMatchColumns?.has(columnId) ?? false;
@@ -268,6 +298,23 @@ function DataGridRowContent<TData extends RowData>({
             : pinned === "end"
               ? cell.column.getAfter("end")
               : 0;
+
+        const span = rowSpans.get(columnId)?.get(virtualRowIndex);
+        if (span && span.start !== virtualRowIndex) {
+          return (
+            <div
+              key={columnId}
+              aria-hidden="true"
+              data-slot="data-grid-span-placeholder"
+              className={cn("pointer-events-none", { grow: stretchColumns })}
+              style={getCellLayoutStyle({
+                width: cell.column.getSize(),
+                pinned,
+                pinnedOffset,
+              })}
+            />
+          );
+        }
 
         if (isUtilityCell) {
           const isSelectColumn = columnId === "select";
@@ -296,6 +343,10 @@ function DataGridRowContent<TData extends RowData>({
             columnIndex={columnIndex}
             width={cell.column.getSize()}
             rowHeight={rowHeight}
+            rowSpan={span ? span.end - span.start + 1 : undefined}
+            rowSpanHeight={
+              span ? (span.end - span.start + 1) * rowSize - 1 : undefined
+            }
             isFocused={isCellFocused}
             isEditing={isCellEditing}
             isSelected={isCellSelected}
