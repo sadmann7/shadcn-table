@@ -65,6 +65,7 @@ import {
   patchedRows,
   rowChangeHints,
 } from "@/lib/data-grid-row-models";
+import { getRowSpanAnchor, getRowSpans } from "@/lib/data-grid-row-spans";
 import {
   formatDateTimeToString,
   getCellKey,
@@ -531,7 +532,12 @@ const dataGridCellEditingFeature: TableFeature = {
 
     const setEditingCell = (updater: Updater<EditingCell | null>) => {
       const previous = instance.atoms.editingCell.get();
-      const next = typeof updater === "function" ? updater(previous) : updater;
+      let next = typeof updater === "function" ? updater(previous) : updater;
+      if (next) {
+        const anchor = getRowSpanAnchor(instance, next);
+        if (anchor.rowId !== next.rowId)
+          next = { ...next, rowId: anchor.rowId };
+      }
       if (
         previous?.rowId !== next?.rowId ||
         previous?.columnId !== next?.columnId
@@ -814,15 +820,28 @@ const dataGridDataFeature: TableFeature = {
           subscribeCell(instance, rowId, columnId, listener),
       },
       table_clearCells: {
-        fn: (cells: CellPosition[]) =>
-          updateEditableCells(
+        fn: (cells: CellPosition[]) => {
+          if (
+            cells.some(
+              ({ columnId }) =>
+                instance.getColumn(columnId)?.columnDef.meta?.rowSpanKey,
+            )
+          ) {
+            instance.options.onClipboardNotice?.({
+              variant: "error",
+              message: "Clear is unavailable for row-spanning columns.",
+            });
+            return 0;
+          }
+          return updateEditableCells(
             instance,
             cells.map(({ rowId, columnId }) => ({
               rowId,
               columnId,
               value: getEmptyValueForColumn(instance, columnId),
             })),
-          ),
+          );
+        },
       },
       table_addRows: {
         fn: (rows: RowData[], options?: AddRowsOptions | AddRowsOptions[]) =>
@@ -1859,6 +1878,8 @@ function getNavigationTarget(
   const lastRowIndex = rows.length - 1;
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
 
+  const rowSpans = getRowSpans(table);
+  const fromSpan = rowSpans.get(from.columnId)?.get(rowIndex);
   let nextRowIndex = rowIndex;
   let nextColumnId = from.columnId;
 
@@ -1867,7 +1888,7 @@ function getNavigationTarget(
       nextRowIndex = Math.max(0, rowIndex - 1);
       break;
     case "down":
-      nextRowIndex = Math.min(lastRowIndex, rowIndex + 1);
+      nextRowIndex = Math.min(lastRowIndex, (fromSpan?.end ?? rowIndex) + 1);
       break;
     case "left":
     case "right": {
@@ -1923,14 +1944,21 @@ function getNavigationTarget(
     case "tab":
     case "shift+tab": {
       const dataColumnIdSet = new Set(dataColumnIds);
-      const target = getTabTargetCell({
-        rowIndex,
-        columnId: from.columnId,
-        columnIds,
-        rowCount: rows.length,
-        isBackward: direction === "shift+tab",
-        getIsColumnTabbable: (columnId) => dataColumnIdSet.has(columnId),
-      });
+      const getNext = (index: number, columnId: string) =>
+        getTabTargetCell({
+          rowIndex: index,
+          columnId,
+          columnIds,
+          rowCount: rows.length,
+          isBackward: direction === "shift+tab",
+          getIsColumnTabbable: (columnId) => dataColumnIdSet.has(columnId),
+        });
+      let target = getNext(rowIndex, from.columnId);
+      while (target) {
+        const span = rowSpans.get(target.columnId)?.get(target.rowIndex);
+        if (!span || span.start === target.rowIndex) break;
+        target = getNext(target.rowIndex, target.columnId);
+      }
       if (!target) return null;
       nextRowIndex = target.rowIndex;
       nextColumnId = target.columnId;
@@ -1938,6 +1966,8 @@ function getNavigationTarget(
     }
   }
 
+  nextRowIndex =
+    rowSpans.get(nextColumnId)?.get(nextRowIndex)?.start ?? nextRowIndex;
   const nextRow = rows[nextRowIndex];
   if (!nextRow) return null;
   if (nextRow.id === from.rowId && nextColumnId === from.columnId) return null;
@@ -2201,6 +2231,15 @@ function getCanEditSelectedCells(table: DataGridInstance) {
   const columnIds = getSelectionColumnIds(table);
   const dataColumnIds = new Set(getDataColumnIds(table));
 
+  if (
+    bounds.some((bound) =>
+      columnIds
+        .slice(bound.minColumnIndex, bound.maxColumnIndex + 1)
+        .some((id) => id && table.getColumn(id)?.columnDef.meta?.rowSpanKey),
+    )
+  )
+    return false;
+
   return bounds.some((bound) => {
     if (bound.minRowIndex >= rowCount) return false;
     for (
@@ -2302,6 +2341,36 @@ async function pasteCells(
       dataColumnIds,
     );
     if (target.rowIndex === -1 || target.columnIndex === -1) return;
+
+    const targetWidth = target.values.reduce(
+      (width, row) => Math.max(width, row.length),
+      0,
+    );
+    const targetColumns = dataColumnIds.slice(
+      target.columnIndex,
+      target.columnIndex + targetWidth,
+    );
+    const sourceHasSpan = table.atoms.cutCellGrid
+      .get()
+      .some((row) =>
+        row.some(
+          (cell) =>
+            cell && table.getColumn(cell.columnId)?.columnDef.meta?.rowSpanKey,
+        ),
+      );
+    if (
+      sourceHasSpan ||
+      targetColumns.some(
+        (id) => table.getColumn(id)?.columnDef.meta?.rowSpanKey,
+      )
+    ) {
+      notify?.({
+        variant: "error",
+        message: "Paste is unavailable for row-spanning columns.",
+      });
+      if (pasteDialog.open) table.resetPasteDialog(true);
+      return;
+    }
 
     const rowIds = table
       .getRowModel()
@@ -2731,8 +2800,22 @@ const dataGridSearchFeature: TableFeature = {
         fn: () => instance.atoms.searchMatchIndex.get(),
       },
       table_getSearchMatches: {
-        fn: (query: string, rows: SearchRow[], columns: SearchColumns) =>
-          getSearchMatches(query, rows, columns, searchTextCache),
+        fn: (query: string, rows: SearchRow[], columns: SearchColumns) => {
+          const matches = getSearchMatches(
+            query,
+            rows,
+            columns,
+            searchTextCache,
+          );
+          if (!matches.length) return matches;
+          const spans = getRowSpans(instance);
+          if (!spans.size) return matches;
+          return matches.filter(({ rowId, columnId }) => {
+            const index = getRowDisplayIndex(instance, rowId);
+            const span = spans.get(columnId)?.get(index);
+            return !span || span.start === index;
+          });
+        },
         memoDeps: () => [
           instance.atoms.searchQuery.get(),
           instance.getRowModel().rows,

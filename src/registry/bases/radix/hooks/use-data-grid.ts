@@ -49,6 +49,7 @@ import {
   type DataGridFeatures,
   dataGridFeatures,
 } from "@/lib/data-grid-features";
+import { getRowSpanAnchor } from "@/lib/data-grid-row-spans";
 import {
   getCellElement,
   getCellFocusTarget,
@@ -286,7 +287,12 @@ function useDataGrid<TData extends RowData>({
         rowVirtualizerRef.current?.scrollToIndex(rowIndex, { align: "auto" });
       }
 
-      const cellElement = getCellElement(container, cell.rowId, cell.columnId);
+      const anchor = getRowSpanAnchor(currentTable, cell);
+      const cellElement = getCellElement(
+        container,
+        anchor.rowId,
+        anchor.columnId,
+      );
       if (!cellElement) {
         const centerIndex = currentTable
           .getCenterVisibleLeafColumns()
@@ -337,9 +343,12 @@ function useDataGrid<TData extends RowData>({
 
   const focusCell = React.useCallback(
     (rowId: string, columnId: string, shouldScroll = true) => {
-      tableRef.current?.setFocusedCell(rowId, columnId);
-      tableRef.current?.setEditingCell(null);
-      focusCellElement({ rowId, columnId }, shouldScroll);
+      const table = tableRef.current;
+      if (!table) return;
+      const anchor = getRowSpanAnchor(table, { rowId, columnId });
+      table.setFocusedCell(anchor.rowId, anchor.columnId);
+      table.setEditingCell(null);
+      focusCellElement(anchor, shouldScroll);
     },
     [focusCellElement],
   );
@@ -856,6 +865,26 @@ function useDataGrid<TData extends RowData>({
     if (!previousView) return;
 
     let cellSelection = currentTable.atoms.cellSelection.get();
+    const focusedCell = getFocusedCellPosition(cellSelection);
+    if (
+      focusedCell &&
+      cellSelection.length === 1 &&
+      !getHasCellRangeSelection(cellSelection)
+    ) {
+      const anchor = getRowSpanAnchor(currentTable, focusedCell);
+      if (anchor.rowId !== focusedCell.rowId) {
+        const editingCell = currentTable.getEditingCell();
+        if (
+          editingCell?.rowId === focusedCell.rowId &&
+          editingCell.columnId === focusedCell.columnId
+        ) {
+          currentTable.discardEditingDraft();
+          currentTable.setEditingCell(null);
+        }
+        currentTable.setFocusedCell(anchor.rowId, anchor.columnId);
+        cellSelection = currentTable.atoms.cellSelection.get();
+      }
+    }
     let derivedRanges = derivedRangesRef.current;
     const isEdgeColumnChanged =
       previousView.firstColumnId !== firstColumnId ||
@@ -1870,6 +1899,17 @@ function useDataGrid<TData extends RowData>({
     const subscription = table.atoms.cellSelection.subscribe(() => {
       const ranges = table.atoms.cellSelection.get();
       const focusedCell = getFocusedCellPosition(ranges);
+      if (
+        focusedCell &&
+        ranges.length === 1 &&
+        !getHasCellRangeSelection(ranges)
+      ) {
+        const anchor = getRowSpanAnchor(table, focusedCell);
+        if (anchor.rowId !== focusedCell.rowId) {
+          table.setFocusedCell(anchor.rowId, anchor.columnId);
+          return;
+        }
+      }
       if (focusedCell) lastFocusedCellRef.current = focusedCell;
       const edgeCell = getSelectionEdgePosition(ranges);
       const focusKey = focusedCell

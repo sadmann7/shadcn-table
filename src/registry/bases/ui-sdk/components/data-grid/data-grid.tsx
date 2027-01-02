@@ -24,6 +24,7 @@ import type { DataGridFeatures } from "@/lib/data-grid-features";
 import type { ColumnWindow } from "@/lib/data-grid-types";
 import type { useDataGrid } from "@/registry/bases/ui-sdk/hooks/use-data-grid";
 
+import { getRowSpans } from "@/lib/data-grid-row-spans";
 import {
   getColumnBorderVisibility,
   getColumnPinningStyle,
@@ -205,6 +206,7 @@ function DataGridViewport<TData extends RowData>({
     getIsServer,
   );
   const rows = table.getRowModel().rows;
+  const rowSpans = getRowSpans(table);
   // The server can't read the root font size.
   const rowSize = isHydrated
     ? table.getRowSize()
@@ -311,10 +313,20 @@ function DataGridViewport<TData extends RowData>({
         pinnedRowIndexRef.current = focusedRowIndex;
         indexes.push(focusedRowIndex);
       }
+      if (rowSpans.size) {
+        const anchors = new Set(indexes);
+        for (const index of indexes) {
+          for (const spans of rowSpans.values()) {
+            const span = spans.get(index);
+            if (span) anchors.add(span.start);
+          }
+        }
+        return [...anchors].sort((a, b) => a - b);
+      }
       return indexes;
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new row order moves the focused row and a finished jump restores overscan, so `rows` and `jumpEndCount` re-run the extractor
-    [table, rowVirtualizerRef, rowSize, rows, jumpEndCount],
+    [table, rowVirtualizerRef, rowSize, rows, jumpEndCount, rowSpans],
   );
 
   const getRowKey = React.useCallback(
@@ -421,7 +433,8 @@ function DataGridViewport<TData extends RowData>({
           ? SCROLL_JUMP_EXIT_ROW_COUNT_PER_COMMIT
           : rowVirtualizer.options.overscan * 2);
   // Pinned rows are transformed, which would put the editor over the pinned cells.
-  const isRowsPinned = isScrollJumping && !isEditorBehindPinned;
+  const isRowsPinned =
+    isScrollJumping && !isEditorBehindPinned && rowSpans.size === 0;
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
   useIsoLayoutEffect(() => {
@@ -508,7 +521,8 @@ function DataGridViewport<TData extends RowData>({
   const rowContext = React.useMemo(
     () => ({
       stretchColumns,
-      adjustLayout: adjustLayout || isEditorBehindPinned,
+      rowSpans,
+      adjustLayout: adjustLayout || isEditorBehindPinned || rowSpans.size > 0,
       readOnlyColumnIds,
       rowMapRef,
       headerRowCount,
@@ -518,6 +532,7 @@ function DataGridViewport<TData extends RowData>({
     }),
     [
       stretchColumns,
+      rowSpans,
       adjustLayout,
       isEditorBehindPinned,
       readOnlyColumnIds,
@@ -651,7 +666,11 @@ function DataGridViewport<TData extends RowData>({
 
                 return (
                   <DataGridRow
-                    key={getRowSlotKey(virtualItem.index, rowSlots)}
+                    key={
+                      rowSpans.size
+                        ? row.id
+                        : getRowSlotKey(virtualItem.index, rowSlots)
+                    }
                     row={row}
                     leafColumns={leafColumns}
                     virtualItem={virtualItem}

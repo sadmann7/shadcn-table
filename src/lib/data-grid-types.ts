@@ -73,6 +73,7 @@ export type ColumnVariantMeta =
     }[keyof ColumnVariantOptions];
 
 export type DataGridColumnMeta = {
+  rowSpanKey?: (row: RowData) => unknown;
   label?: string;
   icon?: React.ComponentType<React.ComponentProps<"svg">>;
   editor?: React.ComponentType<CellEditorProps>;
@@ -213,6 +214,8 @@ export interface DataGridCellProps<TData extends RowData> {
   columnIndex: number;
   width: number;
   rowHeight: RowHeightValue;
+  rowSpan?: number;
+  rowSpanHeight?: number;
   isEditing: boolean;
   isFocused: boolean;
   isSelected: boolean;
